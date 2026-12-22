@@ -76,7 +76,7 @@ threading.Thread(target=serve, daemon=True).start(); ready.wait(20)
 # ── app driving ──
 cfg = Path(os.environ["LOCALAPPDATA"]) / "sutty" / "settings.json"
 def settings(**k):
-    cfg.parent.mkdir(exist_ok=True); base = dict(Theme="Dark", Language="ko", MainWindowWidth=1360, MainWindowHeight=850, LoadLocalShellProfile=False)
+    cfg.parent.mkdir(exist_ok=True); base = dict(Theme="Dark", Language="ko", MainWindowWidth=1360, MainWindowHeight=850, LoadLocalShellProfile=False, RestoreWorkspaceOnStartup=False)
     base.update(k); cfg.write_text(json.dumps(base), encoding="utf-8")
 def pids():
     r = subprocess.run(["powershell","-NoProfile","-Command","(Get-Process sutty -EA 0).Id"], capture_output=True, text=True).stdout.split()
@@ -247,6 +247,19 @@ try:
         rail(win, "설정"); click(find(win, "터미널", type="ListItemControl")); find(win, id="ContrastCorrectionToggle").GetTogglePattern().Toggle(); time.sleep(2); close()
         launch(); win = window(); time.sleep(4); front(win); rail(win, "설정"); time.sleep(.8); click(find(win, "터미널", type="ListItemControl")); time.sleep(.8)
         log("after restart toggle state (0 = off)", find(win, id="ContrastCorrectionToggle").GetTogglePattern().ToggleState)
+    elif part == "tree":
+        scale(100)
+        for name in ("Nord","VS Code Tomorrow Night Blue","Light"):
+            win = start(Theme=name); back(win); tab(win, 0); tag = "tree-"+name.replace(" ","")
+            items = lambda: [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]
+            def go():
+                click(find(win, "원격 폴더 트리", type="ButtonControl")); time.sleep(4); shot(win, tag+"-1open"); log(tag, "open", [(c.Name, c.GetExpandCollapsePattern().ExpandCollapseState) for c in items()])
+                r = items()[0].BoundingRectangle; auto.SetCursorPos(r.left+26, (r.top+r.bottom)//2); time.sleep(.3); u.mouse_event(2,0,0,0,0); time.sleep(.05); u.mouse_event(4,0,0,0,0); time.sleep(3); shot(win, tag+"-2chevron"); log(tag, "chevron", [(c.Name, c.GetExpandCollapsePattern().ExpandCollapseState) for c in items()])
+                if len(items()) < 2:
+                    click(items()[0]); time.sleep(2); u.keybd_event(0x27,0,1,0); u.keybd_event(0x27,0,3,0); time.sleep(3); shot(win, tag+"-3key"); log(tag, "key", [(c.Name, c.GetExpandCollapsePattern().ExpandCollapseState) for c in items()])
+                n = items()
+                if len(n) > 2: click(n[1]); time.sleep(2); n = items(); hover(n[2]); shot(win, tag+"-4select"); log(tag, "select", [c.Name for c in n])
+            step("tree", go); dump(win, tag); close()
     elif part == "memory":
         scale(100)
         for on in (True, False):
