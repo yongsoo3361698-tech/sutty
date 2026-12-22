@@ -55,8 +55,14 @@ SGR = "\r\n".join(["$ ls --color", " ".join(f"\x1b[{c}m{n}\x1b[0m" for c, n in z
 class Server(asyncssh.SSHServer):
     def password_auth_supported(self): return True
     def validate_password(self, user, value): return value == password
-async def shell(p): 
-    p.stdout.write(SGR); 
+async def shell(p):
+    if p.get_extra_info("username") == "rgb":
+        while not (root/"go").exists(): await asyncio.sleep(.1)
+        t = time.time()
+        for i in range(0, 100000, 500):
+            p.stdout.write("".join(f"\x1b[{38 if j%2 else 48};2;{(v:=(j*2654435761>>8)&0xffffff)>>16};{v>>8&255};{v&255}mx" for j in range(i, i+500)) + "\x1b[0m"); await p.stdout.drain()
+        p.stdout.write("\r\nstream-end"); await p.stdout.drain(); (root/f"end-{time.time_ns()}").write_text(str(time.time()-t))
+    else: p.stdout.write(SGR)
     try: await p.stdin.read()
     except Exception: pass
 def serve():
@@ -86,11 +92,15 @@ def window(timeout=60):
 def walk(c, depth=0, limit=40):
     yield c, depth
     if depth < limit:
-        for k in c.GetChildren(): yield from walk(k, depth+1, limit)
+        try: kids = c.GetChildren()
+        except Exception: kids = []
+        for k in kids: yield from walk(k, depth+1, limit)
 def dump(win, name):
     with open(out/f"tree-{name}.txt","w",encoding="utf-8") as f:
         for c, d in walk(win):
-            r = c.BoundingRectangle; print("  "*d, c.ControlTypeName, repr(c.Name[:70]), c.AutomationId, c.ClassName, (r.left,r.top,r.right,r.bottom), "off" if c.IsOffscreen else "", file=f)
+            try: r = c.BoundingRectangle; c.Name
+            except Exception: continue
+            print("  "*d, c.ControlTypeName, repr(c.Name[:70]), c.AutomationId, c.ClassName, (r.left,r.top,r.right,r.bottom), "off" if c.IsOffscreen else "", file=f)
 def find(win, *names, type=None, id=None, timeout=8):
     end = time.time()+timeout
     while True:
@@ -140,14 +150,140 @@ def open_session(kind):
     launch([f"sftp://files@127.0.0.1:{port[0]}/"] if kind == "sftp" else ["-ssh","term@127.0.0.1","-P",str(port[0])]); time.sleep(4); win = window(); answer(win); return win
 def rail(win, *names): click(find(win, *names, type="ListItemControl"))
 
+
+def lang(ko, en): return en if LANG == "en" else ko
+LANG = "ko"
+def tab(win, index): click([c for c,_ in walk(win) if c.ControlTypeName=="TabItemControl"][index]); time.sleep(.8)
+def back(win):
+    try: click(find(win, "셸로 돌아가기", "Back to shell", timeout=1))
+    except Exception: pass
+def close_side(win):
+    for c, _ in walk(win):
+        if c.ControlTypeName == "PaneControl" and c.GetChildren() and any(k.AutomationId == "ConnectButton" for k,_ in walk(c, limit=2)):
+            click(find(win, "보조 패널 닫기", "Close side panel")); return
+def esc(): u.keybd_event(0x1B,0,0,0); u.keybd_event(0x1B,0,2,0); time.sleep(.6)
+def choose(win, combo_id, item):
+    c = find(win, id=combo_id); c.GetExpandCollapsePattern().Expand(); time.sleep(.6)
+    for k, _ in walk(win):
+        try:
+            if k.ControlTypeName == "ListItemControl" and (k.Name == item or any(x.Name == item for x,_ in walk(k, limit=2))):
+                k.GetSelectionItemPattern().Select(); time.sleep(.5); break
+        except Exception: pass
+    else:
+        ip = c.GetPattern(auto.PatternId.ItemContainerPattern)
+        k = ip.FindItemByProperty(None, 30005, item); k.GetPattern(auto.PatternId.VirtualizedItemPattern) and k.GetPattern(auto.PatternId.VirtualizedItemPattern).Realize(); k.GetSelectionItemPattern().Select()
+    try: c.GetExpandCollapsePattern().Collapse()
+    except Exception: pass
+    time.sleep(1)
+def theme(win, name):
+    rail(win, lang("설정","Settings")); time.sleep(.6)
+    click(find(win, lang("모양","Appearance"), type="ListItemControl")); choose(win, "ThemeRadios", name)
+    log("theme now", json.loads(cfg.read_text(encoding="utf-8"))["Theme"])
+def scene_settings(win, tag): park(win); return {f"{tag}-settings": shot(win, f"{tag}-settings")}
+def scene_files(win, tag):
+    r = {}
+    back(win); tab(win, 0); park(win)
+    a = find(win, "app.log"); click(a); hover(find(win, "nginx.conf")); r[f"{tag}-files"] = shot(win, f"{tag}-files")
+    def combo():
+        c = find(win, id="RemoteSortBox"); c.GetExpandCollapsePattern().Expand(); time.sleep(.7); hover(find(win, "크기", "Size", type="ListItemControl")); r[f"{tag}-combo"] = shot(win, f"{tag}-combo"); c.GetExpandCollapsePattern().Collapse(); time.sleep(.5)
+    step("combo", combo)
+    def tree():
+        e = find(win, "원격 폴더 트리", "Remote folder tree", type="ButtonControl"); click(e); time.sleep(1.2)
+        nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]; log("tree nodes", [n.Name for n in nodes])
+        if len(nodes) == 1: nodes[0].GetExpandCollapsePattern().Expand(); time.sleep(1.2); nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]
+        nodes[-2].GetSelectionItemPattern().Select(); time.sleep(.5); hover(nodes[-1]); r[f"{tag}-tree"] = shot(win, f"{tag}-tree"); click(e); time.sleep(.6)
+    step("tree", tree)
+    def menu():
+        click(find(win, "Add New Tab")); time.sleep(.5); hover(find(win, "로컬 PowerShell", "Local PowerShell")); r[f"{tag}-menu"] = shot(win, f"{tag}-menu"); esc()
+    step("menu", menu)
+    def dialog():
+        c = [c for c,_ in walk(win) if c.ControlTypeName == "ButtonControl" and ("파일명 검색" in c.Name or "remote filenames" in c.Name.lower())]; log("search", [x.Name for x in c]); click(c[0]); time.sleep(1)
+        if tag not in dumped: dumped.add(tag); dump(win, f"dialog-{tag}")
+        e = [c for c,_ in walk(win) if c.ControlTypeName == "EditControl" and c.HasKeyboardFocus]; e[0].GetValuePattern().SetValue("conf"); time.sleep(.5); park(win); r[f"{tag}-dialog"] = shot(win, f"{tag}-dialog"); esc()
+    step("dialog", dialog); return r
+dumped = set()
+def scene_term(win, tag): back(win); tab(win, 1); park(win); time.sleep(1); return {f"{tag}-term": shot(win, f"{tag}-term")}
+def start(W=1360, H=850, dpi=96, **k):
+    settings(**k); win = open_session("sftp"); front(win); place(win, W, H, dpi); open_session("term"); win = window(); front(win); time.sleep(4); close_side(win); return win
+def mem():
+    q = "$p=Get-CimInstance Win32_Process; $s=@($p|?{$_.Name -eq 'sutty.exe'}|%{$_.ProcessId}); $n=$s; while($n){$n=@($p|?{$n -contains $_.ParentProcessId -and $s -notcontains $_.ProcessId}|%{$_.ProcessId}); $s+=$n}; foreach($i in $s){$x=Get-Process -Id $i -EA 0; if($x){$x.ProcessName+','+$x.PrivateMemorySize64}}"
+    t = {}
+    for l in subprocess.run(["powershell","-NoProfile","-Command",q], capture_output=True, text=True).stdout.split():
+        n, b = l.rsplit(",",1); t[n] = t.get(n,0)+int(b)/1048576
+    return {k: round(v) for k, v in t.items()}
+
 resolution()
 try:
-    pct = 100 if part == "themes" else int(part[1:]); ok = scale(pct); dpi = pct*96//100
-    log("scale ok", ok)
-    settings()
-    win = open_session("sftp"); front(win); place(win, 1360, 850, dpi); dump(win, "sftp"); shot(win, "sftp")
-    win = open_session("term"); front(win); dump(win, "term"); shot(win, "term")
-    step("settings", rail, win, "설정"); time.sleep(1); dump(win, "settings"); shot(win, "settings")
-    step("hosts", rail, win, "호스트"); time.sleep(1); dump(win, "hosts"); shot(win, "hosts")
+    if part == "themes":
+        scale(100); order = ["Dark","Nord","GitHub Dark","Light","Solarized Light"]
+        win = start(); live = {}
+        for name in order:
+            tag = "live-" + name.replace(" ","")
+            step("theme "+name, theme, win, name)
+            for f in (scene_settings, scene_files, scene_term): live.update(step(f"{tag} {f.__name__}", f, win, tag) or {})
+        close()
+        for name in order[1:]:
+            tag = "fresh-" + name.replace(" ",""); win = start(Theme=name); rail(win, "설정"); time.sleep(.8)
+            for f in (scene_settings, scene_files, scene_term):
+                for k, im in (step(f"{tag} {f.__name__}", f, win, tag) or {}).items():
+                    a = live.get(k.replace("fresh","live"))
+                    if a is None or a.size != im.size: log("DIFF", k, "not comparable"); continue
+                    d = ImageChops.difference(a.convert("RGB"), im.convert("RGB")).convert("L").point(lambda v: 255 if v > 6 else 0)
+                    n = d.histogram()[255]; log("DIFF", k, "pixels", n, "box", d.getbbox())
+                    if n: d.save(out/f"diff-{k}.png")
+            close()
+    elif part == "close":
+        scale(100); win = start()
+        for name in ["VS Code Tomorrow Night Blue","Kanagawa Dragon","VS Code Red","Rosé Pine"]:
+            step("theme", theme, win, name); step("files", scene_files, win, "close-"+name.replace(" ",""))
+        for name in ["Min Light","Solarized Dark"]:
+            step("theme", theme, win, name); step("term", scene_term, win, name.replace(" ","")+"-corrected")
+            for state in ("original","restored"):
+                def toggle():
+                    rail(win, "설정"); time.sleep(.5); click(find(win, "터미널", type="ListItemControl")); time.sleep(.8)
+                    t = find(win, id="ContrastCorrectionToggle"); t.GetTogglePattern().Toggle(); time.sleep(.8); park(win); shot(win, f"{name.replace(' ','')}-setting-{state}")
+                    log("saved correction", json.loads(cfg.read_text(encoding="utf-8")).get("TerminalContrastCorrection"))
+                step("toggle", toggle); step("term", scene_term, win, name.replace(" ","")+"-"+state)
+        rail(win, "설정"); click(find(win, "터미널", type="ListItemControl")); find(win, id="ContrastCorrectionToggle").GetTogglePattern().Toggle(); time.sleep(2); close()
+        launch(); win = window(); time.sleep(4); front(win); rail(win, "설정"); time.sleep(.8); click(find(win, "터미널", type="ListItemControl")); time.sleep(.8)
+        log("after restart toggle state (0 = off)", find(win, id="ContrastCorrectionToggle").GetTogglePattern().ToggleState)
+    elif part == "memory":
+        scale(100)
+        for on in (True, False):
+            for count in (1, 3):
+                for f in root.glob("end-*"): f.unlink()
+                (root/"go").unlink(missing_ok=True); settings(TerminalContrastCorrection=on, TerminalScrollbackLines=100, AutoCloseDisconnectedTabs=False)
+                launch(); win = window(); time.sleep(5); m0 = mem()
+                for i in range(count): launch(["-ssh","rgb@127.0.0.1","-P",str(port[0])]); time.sleep(3); win = window(); answer(win); time.sleep(3)
+                m1 = mem(); (root/"go").touch(); end = time.time()+120
+                while len(list(root.glob("end-*"))) < count and time.time() < end: time.sleep(.5)
+                time.sleep(5); m2 = mem(); shot(win, f"memory-{'corrected' if on else 'original'}-{count}")
+                secs = [round(float(f.read_text()),1) for f in root.glob("end-*")]
+                for i in range(count):
+                    def shut():
+                        click(find(win, "Close Tab")); time.sleep(1)
+                        for c,_ in walk(win):
+                            if c.ControlTypeName == "ButtonControl" and c.AutomationId == "PrimaryButton" and not c.IsOffscreen: c.GetInvokePattern().Invoke(); break
+                        time.sleep(1.5)
+                    step("close tab", shut)
+                time.sleep(8); m3 = mem(); log("MEMORY", "corrected" if on else "original", "sessions", count, "app only", m0, "connected", m1, "after 100k RGB", m2, "tabs closed", m3, "stream seconds", secs); shot(win, f"memory-closed-{on}-{count}"); close()
+    else:
+        pct = int(part[1:]); log("scale ok", scale(pct)); dpi = pct*96//100
+        for LANG in ("ko","en"):
+            win = start(dpi=dpi, Language=LANG); W = min(1360, 1904*96//dpi); H = min(850, 1040*96//dpi)
+            for size, (a, b) in {"normal":(W,H), "small":(720,480)}.items():
+                tag = f"{part}-{LANG}-{size}"; front(win); place(win, a, b, dpi); log(tag, "logical", a, b)
+                def pages():
+                    rail(win, lang("설정","Settings")); time.sleep(.8); scene_settings(win, tag)
+                    try: click(find(win, lang("터미널","Terminal"), type="ListItemControl", timeout=2))
+                    except Exception: click(find(win, id="TogglePaneButton")); click(find(win, lang("터미널","Terminal"), type="ListItemControl"))
+                    time.sleep(.8); park(win); shot(win, f"{tag}-settings-terminal")
+                    rail(win, lang("호스트","Hosts")); time.sleep(1); park(win); shot(win, f"{tag}-hosts")
+                step(tag+" pages", pages)
+                def session():
+                    back(win); tab(win, 0); park(win); shot(win, f"{tag}-files"); scene_term(win, tag)
+                step(tag+" session", session)
+                dump(win, tag)
+            close()
 finally:
     ImageGrab.grab().save(out/"desktop.png"); close(); LOG.close()
