@@ -18,11 +18,6 @@ internal static class ThemedDialogExtensions
     {
         dialog.RequestedTheme = ThemeManager.IsDark(SettingsService.Current.Theme)
             ? ElementTheme.Dark : ElementTheme.Light;
-        var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dlg.txt");
-        var variant = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file).Trim() : "A";
-        if (variant == "B") dialog.Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
-        if (variant == "C") dialog.Opened += (d, _) => { var t = d.RequestedTheme; d.RequestedTheme = t == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark; d.RequestedTheme = t; };
-        if (variant == "D") dialog.RequestedTheme = ElementTheme.Default;
         return dialog.ShowAsync().AsTask();
     }
 }

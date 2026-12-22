@@ -181,10 +181,10 @@ def scene_files(win, tag):
         c = find(win, id="RemoteSortBox"); c.GetExpandCollapsePattern().Expand(); time.sleep(.7); hover(find(win, "크기", "Size", type="ListItemControl")); r[f"{tag}-combo"] = shot(win, f"{tag}-combo"); c.GetExpandCollapsePattern().Collapse(); time.sleep(.5)
     step("combo", combo)
     def tree():
-        e = find(win, "원격 폴더 트리", "Remote folder tree", type="ButtonControl"); click(e); time.sleep(1.2)
+        e = find(win, "원격 폴더 트리", "Remote folder tree", type="ButtonControl"); click(e); time.sleep(3.5)
         nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]; log("tree nodes", [n.Name for n in nodes])
         if len(nodes) == 1:
-            r0 = nodes[0].BoundingRectangle; dump(win, "tree-"+tag); auto.SetCursorPos(r0.left+20, (r0.top+r0.bottom)//2); u.mouse_event(2,0,0,0,0); u.mouse_event(4,0,0,0,0); time.sleep(1.5); log("expanded"); nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]
+            r0 = nodes[0].BoundingRectangle; dump(win, "tree-"+tag); auto.SetCursorPos(r0.left+20, (r0.top+r0.bottom)//2); u.mouse_event(2,0,0,0,0); u.mouse_event(4,0,0,0,0); time.sleep(1.5); u.mouse_event(2,0,0,0,0); u.mouse_event(4,0,0,0,0); time.sleep(3); nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]
         assert len(nodes) > 1, "tree did not expand"; click(nodes[1]); time.sleep(.5); hover(nodes[-1]); r[f"{tag}-tree"] = shot(win, f"{tag}-tree"); click(e); time.sleep(.6)
     try: step("tree", tree)
     finally:
@@ -247,17 +247,6 @@ try:
         rail(win, "설정"); click(find(win, "터미널", type="ListItemControl")); find(win, id="ContrastCorrectionToggle").GetTogglePattern().Toggle(); time.sleep(2); close()
         launch(); win = window(); time.sleep(4); front(win); rail(win, "설정"); time.sleep(.8); click(find(win, "터미널", type="ListItemControl")); time.sleep(.8)
         log("after restart toggle state (0 = off)", find(win, id="ContrastCorrectionToggle").GetTogglePattern().ToggleState)
-    elif part == "dialog":
-        scale(100); vf = Path(os.environ["TEMP"])/"dlg.txt"
-        for name in ("Dark","Light","Nord","Solarized Light"):
-            win = start(Theme=name); back(win); tab(win, 0)
-            for v in "ABCD":
-                vf.write_text(v)
-                def one():
-                    click([c for c,_ in walk(win) if c.ControlTypeName == "ButtonControl" and "파일명 검색" in c.Name][0]); time.sleep(1.2)
-                    [c for c,_ in walk(win) if c.ControlTypeName == "EditControl" and c.HasKeyboardFocus][0].GetValuePattern().SetValue("conf"); time.sleep(.5); shot(win, f"dlg-{v}-{name.replace(' ','')}"); esc()
-                step("dialog "+v+name, one)
-            close()
     elif part == "memory":
         scale(100)
         for on in (True, False):
@@ -270,7 +259,7 @@ try:
                 while len(list(root.glob("end-*"))) < count and time.time() < end: time.sleep(.5)
                 time.sleep(5); m2 = mem(); shot(win, f"memory-{'corrected' if on else 'original'}-{count}")
                 secs = [round(float(f.read_text()),1) for f in root.glob("end-*")]
-                for i in range(count):
+                for i in range(count+1):
                     def shut():
                         click(find(win, "Close Tab")); time.sleep(1)
                         for c,_ in walk(win):
