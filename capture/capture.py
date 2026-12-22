@@ -113,7 +113,7 @@ def find(win, *names, type=None, id=None, timeout=8):
 def click(c):
     r = c.BoundingRectangle; auto.SetCursorPos((r.left+r.right)//2, (r.top+r.bottom)//2); time.sleep(.15); u.mouse_event(2,0,0,0,0); u.mouse_event(4,0,0,0,0); time.sleep(.6)
 def hover(c, dx=None):
-    r = c.BoundingRectangle; auto.SetCursorPos(r.left+(dx or (r.right-r.left)//2)-1, (r.top+r.bottom)//2); time.sleep(.1); u.mouse_event(1,1,0,0,0); time.sleep(.5)
+    r = c.BoundingRectangle; auto.SetCursorPos((r.left+r.right)//2+6, r.bottom+2); time.sleep(.15); u.mouse_event(1,2,-1,0,0); time.sleep(.1); auto.SetCursorPos(r.left+(dx or (r.right-r.left)//2)-1, (r.top+r.bottom)//2); time.sleep(.1); u.mouse_event(1,1,0,0,0); time.sleep(.5)
 def park(win): r = win.BoundingRectangle; auto.SetCursorPos(r.left+400, r.top+6); time.sleep(.4)
 def front(win):
     h = win.NativeWindowHandle; u.keybd_event(0x12,0,0,0); u.SetForegroundWindow(h); u.keybd_event(0x12,0,2,0); time.sleep(.4); return u.GetForegroundWindow() == h
@@ -158,23 +158,16 @@ def back(win):
     try: click(find(win, "셸로 돌아가기", "Back to shell", timeout=1))
     except Exception: pass
 def close_side(win):
-    for c, _ in walk(win):
-        if c.ControlTypeName == "PaneControl" and c.GetChildren() and any(k.AutomationId == "ConnectButton" for k,_ in walk(c, limit=2)):
-            click(find(win, "보조 패널 닫기", "Close side panel")); return
+    # The rail's side panel is the last close button; an SFTP-only tab has its own above it.
+    all = [c for c,_ in walk(win) if c.ControlTypeName == "ButtonControl" and c.Name in ("보조 패널 닫기","Close side panel") and not c.IsOffscreen]
+    if any(k.AutomationId in ("ConnectButton","SearchBox","HostSearchBox") or k.Name in ("호스트","Hosts") and k.ControlTypeName == "TextControl" for k,_ in walk(win)) and all: click(all[0] if all[0].BoundingRectangle.left > all[-1].BoundingRectangle.left else all[-1])
 def esc(): u.keybd_event(0x1B,0,0,0); u.keybd_event(0x1B,0,2,0); time.sleep(.6)
 def choose(win, combo_id, item):
-    c = find(win, id=combo_id); c.GetExpandCollapsePattern().Expand(); time.sleep(.6)
-    for k, _ in walk(win):
-        try:
-            if k.ControlTypeName == "ListItemControl" and (k.Name == item or any(x.Name == item for x,_ in walk(k, limit=2))):
-                k.GetSelectionItemPattern().Select(); time.sleep(.5); break
-        except Exception: pass
-    else:
-        ip = c.GetPattern(auto.PatternId.ItemContainerPattern)
-        k = ip.FindItemByProperty(None, 30005, item); k.GetPattern(auto.PatternId.VirtualizedItemPattern) and k.GetPattern(auto.PatternId.VirtualizedItemPattern).Realize(); k.GetSelectionItemPattern().Select()
-    try: c.GetExpandCollapsePattern().Collapse()
-    except Exception: pass
-    time.sleep(1)
+    c = find(win, id=combo_id); c.SetFocus(); time.sleep(.3)
+    names = json.loads(Path("capture/themes.json").read_text(encoding="utf-8")); u.keybd_event(0x24,0,1,0); u.keybd_event(0x24,0,3,0); time.sleep(.4)
+    for _ in range(names.index(item)): u.keybd_event(0x28,0,1,0); u.keybd_event(0x28,0,3,0); time.sleep(.06)
+    time.sleep(1.2); got = json.loads(cfg.read_text(encoding="utf-8"))["Theme"]
+    if got != item: raise RuntimeError(f"theme {got} instead of {item}")
 def theme(win, name):
     rail(win, lang("설정","Settings")); time.sleep(.6)
     click(find(win, lang("모양","Appearance"), type="ListItemControl")); choose(win, "ThemeRadios", name)
@@ -190,9 +183,16 @@ def scene_files(win, tag):
     def tree():
         e = find(win, "원격 폴더 트리", "Remote folder tree", type="ButtonControl"); click(e); time.sleep(1.2)
         nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]; log("tree nodes", [n.Name for n in nodes])
-        if len(nodes) == 1: nodes[0].GetExpandCollapsePattern().Expand(); time.sleep(1.2); nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]
-        nodes[-2].GetSelectionItemPattern().Select(); time.sleep(.5); hover(nodes[-1]); r[f"{tag}-tree"] = shot(win, f"{tag}-tree"); click(e); time.sleep(.6)
-    step("tree", tree)
+        if len(nodes) == 1:
+            r0 = nodes[0].BoundingRectangle; dump(win, "tree-"+tag); auto.SetCursorPos(r0.left+20, (r0.top+r0.bottom)//2); u.mouse_event(2,0,0,0,0); u.mouse_event(4,0,0,0,0); time.sleep(1.5); log("expanded"); nodes = [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]
+        assert len(nodes) > 1, "tree did not expand"; click(nodes[1]); time.sleep(.5); hover(nodes[-1]); r[f"{tag}-tree"] = shot(win, f"{tag}-tree"); click(e); time.sleep(.6)
+    try: step("tree", tree)
+    finally:
+        for c,_ in walk(win):
+            if c.ControlTypeName == "ButtonControl" and c.Name in ("원격 폴더 트리","Remote folder tree"):
+                try: c.GetExpandCollapsePattern().Collapse()
+                except Exception: pass
+        time.sleep(.6)
     def menu():
         click(find(win, "Add New Tab")); time.sleep(.5); hover(find(win, "로컬 PowerShell", "Local PowerShell")); r[f"{tag}-menu"] = shot(win, f"{tag}-menu"); esc()
     step("menu", menu)
@@ -247,6 +247,17 @@ try:
         rail(win, "설정"); click(find(win, "터미널", type="ListItemControl")); find(win, id="ContrastCorrectionToggle").GetTogglePattern().Toggle(); time.sleep(2); close()
         launch(); win = window(); time.sleep(4); front(win); rail(win, "설정"); time.sleep(.8); click(find(win, "터미널", type="ListItemControl")); time.sleep(.8)
         log("after restart toggle state (0 = off)", find(win, id="ContrastCorrectionToggle").GetTogglePattern().ToggleState)
+    elif part == "dialog":
+        scale(100); vf = Path(os.environ["TEMP"])/"dlg.txt"
+        for name in ("Dark","Light","Nord","Solarized Light"):
+            win = start(Theme=name); back(win); tab(win, 0)
+            for v in "ABCD":
+                vf.write_text(v)
+                def one():
+                    click([c for c,_ in walk(win) if c.ControlTypeName == "ButtonControl" and "파일명 검색" in c.Name][0]); time.sleep(1.2)
+                    [c for c,_ in walk(win) if c.ControlTypeName == "EditControl" and c.HasKeyboardFocus][0].GetValuePattern().SetValue("conf"); time.sleep(.5); shot(win, f"dlg-{v}-{name.replace(' ','')}"); esc()
+                step("dialog "+v+name, one)
+            close()
     elif part == "memory":
         scale(100)
         for on in (True, False):
@@ -281,7 +292,7 @@ try:
                     rail(win, lang("호스트","Hosts")); time.sleep(1); park(win); shot(win, f"{tag}-hosts")
                 step(tag+" pages", pages)
                 def session():
-                    back(win); tab(win, 0); park(win); shot(win, f"{tag}-files"); scene_term(win, tag)
+                    close_side(win); back(win); tab(win, 0); park(win); shot(win, f"{tag}-files"); scene_term(win, tag)
                 step(tag+" session", session)
                 dump(win, tag)
             close()
