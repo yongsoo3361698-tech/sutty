@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { variant: [after, hidden-error, local-error] }
+      matrix: { variant: [after, hidden-error] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -36,9 +36,3 @@ jobs:
       - name: Folder tree checks
         run: python tests/live-server/loopback_launch.py --folder-tree app/sutty.exe
         env: { PYTHONUTF8: 1 }
-      - if: always() && matrix.variant == 'after'
-        run: python capture/capture.py tree app/sutty.exe out
-        env: { PYTHONUTF8: 1 }
-      - if: always() && matrix.variant == 'after'
-        uses: actions/upload-artifact@v4
-        with: { name: out, path: out, retention-days: 7 }

@@ -421,6 +421,13 @@ function Test-ReadError($Child) {
     Set-Expanded (Wait-TreeItem $Child '^denied$') $true
     [void](Wait-TreeItem $Child $message)
     Assert-NoTreeItem $Child '^recovered$' 1
+    # A second failure replaces the first error row. Wait for the new reading to finish,
+    # because the old row is still there when the folder opens.
+    Set-Expanded (Wait-TreeItem $Child '^denied$') $false
+    Start-Sleep -Milliseconds 500
+    Set-Expanded (Wait-TreeItem $Child '^denied$') $true
+    Start-Sleep -Seconds 2
+    [void](Wait-TreeItem $Child $message)
     Set-FixtureFlag deny $false
     Set-Expanded (Wait-TreeItem $Child '^denied$') $false
     Start-Sleep -Milliseconds 500
@@ -428,7 +435,7 @@ function Test-ReadError($Child) {
     [void](Wait-TreeItem $Child '^recovered$')
     Assert-NoTreeItem $Child $message 1
     Set-Expanded (Wait-TreeItem $Child '^denied$') $false
-    Write-Host 'Pass a read error is shown and reopening retries'
+    Write-Host 'Pass read errors are shown, also twice in a row, and reopening retries'
 }
 
 # Every tab has its own file panel. A load that ends while another session is shown must
