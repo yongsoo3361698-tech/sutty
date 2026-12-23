@@ -1,0 +1,44 @@
+name: Folder tree review checks (temporary)
+on:
+  push:
+    branches: [ci/97-tree-review]
+permissions:
+  contents: read
+jobs:
+  tree:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { variant: [after, hidden-error, local-error] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Break one behaviour on purpose
+        if: matrix.variant != 'after'
+        shell: python
+        run: |
+          p = 'src/sutty.UI/Views/FileTreePanel.Directories.cs'
+          s = open(p, encoding='utf-8-sig').read()
+          a, b = {
+            'hidden-error': ('node.HasUnrealizedChildren = true;\n            if (open) node.IsExpanded = true;', 'node.HasUnrealizedChildren = true;'),
+            'local-error': ('var entries = await _localDirectories.ListDirectoryAsync(path, token);', 'var entries = await _localDirectories.ListDirectoryAsync(path + "missing", token);'),
+          }['${{ matrix.variant }}']
+          assert s.count(a) == 1
+          open(p, 'w', encoding='utf-8-sig', newline='').write(s.replace(a, b))
+      - run: dotnet restore .\sutty.slnx --locked-mode -p:Platform=x64 -p:Configuration=Release -p:PublishReadyToRun=false -p:PublishTrimmed=false
+      - run: dotnet publish .\src\sutty.UI\sutty.UI.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output .\app -p:Platform=x64 -p:GenerateAppxPackageOnBuild=false -p:AppxPackageSigningEnabled=false -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugSymbols=false -p:DebugType=None
+      - run: pip install --disable-pip-version-check asyncssh==2.24.1 uiautomation==2.0.29 pillow
+      - name: Folder tree checks
+        run: python tests/live-server/loopback_launch.py --folder-tree app/sutty.exe
+        env: { PYTHONUTF8: 1 }
+      - if: always() && matrix.variant == 'after'
+        run: python capture/capture.py tree app/sutty.exe out
+        env: { PYTHONUTF8: 1 }
+      - if: always() && matrix.variant == 'after'
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7 }
