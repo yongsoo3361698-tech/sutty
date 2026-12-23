@@ -1,0 +1,53 @@
+name: Folder tree repro (temporary)
+on:
+  push:
+    branches: [ci/97-tree-repro]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: { variant: [before, after] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - run: Copy-Item capture/${{ matrix.variant }}.cs.txt src/sutty.UI/Views/FileTreePanel.Directories.cs
+      - run: dotnet restore .\sutty.slnx --locked-mode -p:Platform=x64 -p:Configuration=Release -p:PublishReadyToRun=false -p:PublishTrimmed=false
+      - run: dotnet publish .\src\sutty.UI\sutty.UI.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output .\app -p:Platform=x64 -p:GenerateAppxPackageOnBuild=false -p:AppxPackageSigningEnabled=false -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugSymbols=false -p:DebugType=None
+      - uses: actions/upload-artifact@v4
+        with: { name: "app-${{ matrix.variant }}", path: app, retention-days: 3 }
+  tree:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+        gc: [small, default]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "app-${{ matrix.variant }}", path: app }
+      - run: pip install --disable-pip-version-check asyncssh==2.24.1 uiautomation==2.0.29 pillow
+      - if: matrix.gc == 'default'
+        shell: bash
+        run: sed -i '/DOTNET_GCgen0size/d' tests/live-server/loopback_launch.py
+      - run: python tests/live-server/loopback_launch.py --folder-tree app/sutty.exe
+        env: { PYTHONUTF8: 1 }
+      - if: always()
+        shell: pwsh
+        run: Get-Content (Join-Path ([IO.Path]::GetTempPath()) 'tree97.log') -ErrorAction SilentlyContinue; exit 0
+      - if: always() && matrix.gc == 'default'
+        run: python capture/capture.py tree app/sutty.exe out
+        env: { PYTHONUTF8: 1 }
+      - if: always() && matrix.gc == 'default'
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.variant }}", path: out, retention-days: 7 }
