@@ -85,6 +85,17 @@ public sealed partial class FileTreePanel
         if (expanded.Contains(path)) root.IsExpanded = true;
     }
 
+    /// <summary>
+    /// Empties a folder and reports whether it was open. WinUI collapses a node when its children are
+    /// cleared, even if there were none, so the caller opens it again once the new rows are in place.
+    /// </summary>
+    private static bool ClearChildren(TreeViewNode node)
+    {
+        var open = node.IsExpanded;
+        if (node.Children.Count > 0) node.Children.Clear();
+        return open;
+    }
+
     private async void DirectoryTree_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
     {
         var node = args.Node;
@@ -114,20 +125,22 @@ public sealed partial class FileTreePanel
                 children = entries.Where(entry => entry.IsDirectory && !entry.IsSymbolicLink).Select(entry => (entry.Name, entry.FullPath));
             }
             if (!Current()) return;
-            node.Children.Clear();
+            var open = ClearChildren(node);
             node.HasUnrealizedChildren = false;
             var ordered = children.OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(entry => entry.Name, StringComparer.Ordinal).ToArray();
             AppendDirectoryPage(nodes, node, new DirectoryPage(ordered, 0), expanded);
+            if (open) node.IsExpanded = true;
             SelectLoadedDirectory(sender, local ? _location.LocalPath : _location.RemotePath);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
             if (!Current()) return;
-            node.Children.Clear();
+            var open = ClearChildren(node);
             node.Children.Add(new TreeViewNode { Content = Loc.T("폴더를 읽을 수 없음", "Cannot read folder") + " · " + error.Message });
             node.HasUnrealizedChildren = true;
+            if (open) node.IsExpanded = true;
         }
         finally
         {

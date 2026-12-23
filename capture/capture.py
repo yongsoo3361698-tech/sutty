@@ -249,7 +249,7 @@ try:
         log("after restart toggle state (0 = off)", find(win, id="ContrastCorrectionToggle").GetTogglePattern().ToggleState)
     elif part == "tree":
         scale(100)
-        for name in ("Nord","VS Code Tomorrow Night Blue","Light"):
+        for name in ("Nord",):
             win = start(Theme=name); back(win); tab(win, 0); tag = "tree-"+name.replace(" ","")
             items = lambda: [c for c,_ in walk(win) if c.ControlTypeName == "TreeItemControl" and not c.IsOffscreen]
             def go():

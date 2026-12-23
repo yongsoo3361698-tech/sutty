@@ -279,6 +279,14 @@ function Test-FolderTrees($Child) {
     $button = [System.Windows.Automation.ControlType]::Button
     $remote = '^(원격 폴더 트리|Remote folder tree)$'
     Set-Expanded (Wait-FixtureControl $Child $button $remote) $true
+    [void](Wait-TreeItem $Child '^/$')
+    # Local work leaves the remote tree alone but makes the runtime collect, as ordinary
+    # use does between opening the panel and opening a folder.
+    for ($count = 0; $count -lt 20; $count++) {
+        (Wait-FixtureControl $Child $button '^(로컬 새로 고침|Refresh local folder)$').GetCurrentPattern(
+            [System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 100
+    }
     Set-Expanded (Wait-TreeItem $Child '^/$') $true
     foreach ($name in 'logs', 'many', '백업') { [void](Wait-TreeItem $Child "^$name$") }
     Write-Host 'Pass remote root shows its folders'
