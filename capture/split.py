@@ -175,6 +175,17 @@ try:
         text(" joined"); keys(ESC); time.sleep(.3); text(":wq"); keys(ENTER); time.sleep(1.2)
         check("Vim got the text and no key of the shortcuts", Path("C:/v.txt").read_text().strip(), "hello moved joined"); check("the same shell is behind Vim", who(), me)
     step("fullscreen", fullscreen)
+    def keeps():
+        # Which key is lost, how often, and does it depend on Vim or on the wait after the drop?
+        for vim in (True, False):
+            for wait in (0, 0, 0, 1, 1, 1):
+                reset(); go(1); name = f"vim={vim} extra wait={wait}"
+                if vim: run("& 'C:\\Program Files\\Git\\usr\\bin\\vim.exe' -u NONE C:\\k.txt"); time.sleep(2); text("ggdGi")
+                split(); drag(tab(0, 0), body(1)); time.sleep(wait); log("focus", (lambda c: c and (c.ControlTypeName, c.Name[:30], c.ClassName))(auto.GetFocusedControl()))
+                if vim: text(" abc def"); keys(ESC); time.sleep(.3); text(":wq"); keys(ENTER); time.sleep(1); got = Path("C:/k.txt").read_text().rstrip("\n")
+                else: text(" 'abc def' | sc C:\\k.txt"); keys(ENTER); time.sleep(1); got = " " + Path("C:/k.txt").read_text().strip()
+                check(name, got, " abc def")
+    step("keeps", keeps)
     def nested():
         reset(); split(); drag(tab(0, 0), body(1)); split(); check("split of the right pane", sizes(), [3, 1, 0]); drag(tab(0, 0), body(2)); shot("11-three")
         a = order(); click(*body(0)); w = who(); merge(); check("the newest pane joins first, focus stays", (sizes(), who()), ([2, 2], w)); check("order after the first join", order(), a)
