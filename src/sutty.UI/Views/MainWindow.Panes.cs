@@ -23,6 +23,12 @@ namespace sutty.UI.Views;
 /// </summary>
 public sealed partial class MainWindow
 {
+    private static readonly System.Diagnostics.Stopwatch DiagWatch = System.Diagnostics.Stopwatch.StartNew();
+    private static readonly object DiagLock = new();
+    private static void Diag(string text) { lock (DiagLock) System.IO.File.AppendAllText(@"C:\diag.txt", $"{DiagWatch.ElapsedMilliseconds} {text}\n"); }
+    private System.Threading.Timer? _diagTimer;
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Windows.Graphics.PointInt32 p);
+    private static string Cur() { GetCursorPos(out var p); return $"{p.X},{p.Y}"; }
     private const string TabDragKey = "Sutty.PaneTab";
 
     private readonly PaneWorkspace<TabViewItem> _panes = new();
@@ -463,7 +469,10 @@ public sealed partial class MainWindow
 
     private void Pane_TabDragStarting(TabView sender, TabViewTabDragStartingEventArgs args)
     {
+        Diag($"start tab={_panes.AllTabs.ToList().IndexOf(args.Tab)} item={args.Item?.GetType().Name}");
         if (!_tabDrag.Begin(args.Tab)) return;
+        _diagTimer?.Dispose();
+        _diagTimer = new System.Threading.Timer(_ => { var k = GetAsyncKeyState(VirtualKeyEscape); if (k != 0) Diag($"pool escape {k}"); }, null, 0, 15);
         _ = GetAsyncKeyState(VirtualKeyEscape); // Forget an Escape from before the drag.
         _dragEscapeTimer?.Start();
         // No text or file format: a terminal or file list cannot take a tab as its own drop.
@@ -480,7 +489,9 @@ public sealed partial class MainWindow
             sender.Stop();
             return;
         }
+        Diag("tick " + Cur());
         if (GetAsyncKeyState(VirtualKeyEscape) == 0) return;
+        Diag("ui escape");
         sender.Stop();
         _tabDrag.Refuse();
         ClearDropFeedback();
@@ -500,13 +511,15 @@ public sealed partial class MainWindow
     {
         if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
-        view.ShowInsertion(e);
+        var shown = view.ShowInsertion(e);
+        Diag($"over x={e.GetPosition(Root).X:0} cursor={Cur()} index={shown}");
     }
 
     // The source strip is still inside its drag here, and moving its last tab removes the
     // strip. The move itself waits for the source's TabDragCompleted.
     private void Pane_TabStripDrop(object sender, DragEventArgs e)
     {
+        Diag($"drop x={e.GetPosition(Root).X:0} cursor={Cur()} mods={e.Modifiers}");
         if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
         _tabDrag.ReserveDrop(view.PaneId, view.ShowInsertion(e));
@@ -532,6 +545,8 @@ public sealed partial class MainWindow
 
     private void Pane_TabDragCompleted(TabView sender, TabViewTabDragCompletedEventArgs args)
     {
+        _diagTimer?.Dispose();
+        Diag($"completed {args.DropResult} tab={_panes.AllTabs.ToList().IndexOf(args.Tab)} active={_tabDrag.IsActive}");
         // A report that comes after its drag was cancelled must not touch the next one.
         if (ViewOf(sender) is not { } source ||
             !_tabDrag.Complete(args.Tab, source.PaneId, source.Tabs.TabItems.OfType<TabViewItem>().ToArray()))

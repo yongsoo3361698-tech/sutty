@@ -90,7 +90,9 @@ def step(name, f):
     try: f()
     except Exception: bad.append(name); log("ERROR", name, traceback.format_exc(limit=4)); up(); shot("error-"+name)
 drags = [0]
+def diag(t): open("C:/diag.txt", "a").write(f"--- {t}\n")
 def drag(a, b, cancel=False, wait=.4, during=None):
+    diag(f"drag {drags[0]+1} cancel={cancel}")
     drags[0] += 1; log("drag", drags[0], a, "->", b, "from", at(*a), "to", at(*b))
     ax, ay = a; bx, by = b; pos(ax, ay); time.sleep(.3); down(); time.sleep(.15)
     for i in range(1, 9): pos(ax+i*4, ay+i//2); time.sleep(.03)
@@ -98,7 +100,7 @@ def drag(a, b, cancel=False, wait=.4, during=None):
     for i in range(1, 21): pos(ax+32+(bx-ax-32)*i/20, ay+4+(by-ay-4)*i/20); time.sleep(.025)
     time.sleep(wait); p = auto.GetCursorPos(); log("  held", bool(u.GetAsyncKeyState(1) & 0x8000), "cursor", p); shot(f"drag-{drags[0]}")
     if during: during()
-    if cancel: u.keybd_event(ESC, 1, 0, 0); u.keybd_event(ESC, 1, 2, 0); time.sleep(.3)
+    if cancel: diag("press escape"); u.keybd_event(ESC, 1, 0, 0); u.keybd_event(ESC, 1, 2, 0); time.sleep(.3)
     up(); time.sleep(1.2)
 def tab(s, i): r = strips()[0][s][i]; return r[0]+24, (r[1]+r[3])//2
 def after(s): r = strips()[0][s][-1]; return r[2]-6, (r[1]+r[3])//2
@@ -192,5 +194,6 @@ try:
     step("lost", lost)
     log("alive", proc.poll() is None); shot("end")
 finally:
+    if os.path.exists("C:/diag.txt"): (out/"diag.txt").write_text(open("C:/diag.txt").read())
     ImageGrab.grab().save(out/"desktop.png"); proc.kill(); log("FAILED:", bad or "none"); LOG.close()
 sys.exit(1 if bad else 0)
