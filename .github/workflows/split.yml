@@ -1,0 +1,28 @@
+name: Split pane check (temporary)
+on:
+  push:
+    branches: [ci/121-split-check]
+permissions:
+  contents: read
+jobs:
+  split:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - run: dotnet restore .\sutty.slnx --locked-mode -p:Platform=x64 -p:Configuration=Release -p:PublishReadyToRun=false -p:PublishTrimmed=false
+      - run: dotnet publish .\src\sutty.UI\sutty.UI.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output .\app -p:Platform=x64 -p:GenerateAppxPackageOnBuild=false -p:AppxPackageSigningEnabled=false -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugSymbols=false -p:DebugType=None
+      - run: pip install --disable-pip-version-check uiautomation==2.0.29 pillow
+      - shell: powershell
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - run: python capture/split.py app/sutty.exe out
+        env: { PYTHONUTF8: 1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7 }
