@@ -99,13 +99,16 @@ def after(s): r = strips()[0][s][-1]; return r[2]-6, (r[1]+r[3])//2
 def split(): keys(CTRL, BS); time.sleep(.9)
 def merge(): keys(CTRL, SHIFT, BS); time.sleep(.9)
 def body(s):
-    g, h = strips(); L, T, RR, B = rect(win); left = h[s-1][2] if s else L+60
-    x = (h[s][0]+left)//2; return x, h[s][3]+(B-T)//3
+    g, h = strips(); L, T, RR, B = rect(win); return h[s][0]-14, h[s][3]+150
 def reset():
     for _ in range(4): merge()
     check("back to one pane", len(sizes()), 1)
 def newtab(name):
-    keys(CTRL, 0x54); time.sleep(.8); click(*mid(rect(find("로컬 PowerShell")))); time.sleep(4.5); run(f"$env:T='{name}'"); time.sleep(.4)
+    n = sum(sizes()); keys(CTRL, 0x54); time.sleep(1); shot("menu-"+name); m = [(c.ControlTypeName, rect(c)) for c in walk(auto.GetRootControl()) if c.Name == "로컬 PowerShell" and c.ProcessId == proc.pid]; log("menu", name, m)
+    click(*mid(m[-1][1])); time.sleep(4); log("tabs", n, "->", sum(sizes())); shot("opened-"+name)
+    if sum(sizes()) == n:
+        keys(ESC); time.sleep(.5); go(1); keys(CTRL, 0x54); time.sleep(1); [keys(0x28) for _ in range(3)]; shot("menu-keys-"+name); keys(ENTER); time.sleep(4); log("by keys", sum(sizes()))
+    run(f"$env:T='{name}'"); time.sleep(.4)
 try:
     win = window(); H = win.NativeWindowHandle; time.sleep(8)
     u.keybd_event(0x87, 0, 0, 0); u.keybd_event(0x87, 0, 2, 0); u.SetForegroundWindow(H); u.SetWindowPos(H, 0, 0, 0, min(1700, u.GetSystemMetrics(0)), min(1000, u.GetSystemMetrics(1)-40), 4); time.sleep(1)
@@ -165,11 +168,7 @@ try:
     def downsplit():
         g, h = strips(); click(*mid(h[0])); time.sleep(.6); shot("12-menu"); click(*mid(rect(find("아래로 분할")))); time.sleep(1); shot("13-down"); check("split down from the menu", sizes(), [4, 0])
         L, T, RR, B = rect(win); drag(tab(0, 0), ((L+RR)//2, T+(B-T)*3//4)); check("drop on the lower pane", sizes(), [3, 1]); before = strips()[1][1][1]
-        y = before - 3; pos((L+RR)//2, y); time.sleep(.2)
-        for dy in range(-6, 8): 
-            pos((L+RR)//2, y+dy); time.sleep(.05)
-            if u.GetCursor: pass
-        drag(((L+RR)//2, strips()[1][1][1]-12), ((L+RR)//2, before-150)); shot("14-resized"); log("lower strip", before, "->", strips()[1][1][1]); reset()
+        drag(((L+RR)//2, before-9), ((L+RR)//2, before-159)); shot("14-resized"); now = strips()[1][1][1]; log("lower strip", before, "->", now); check("the boundary follows the mouse", 120 < before-now < 180, True); reset()
     step("downsplit", downsplit)
     def lost():
         reset(); go(4); gone = who(); split(); drag(tab(0, 3), body(1)); check("one tab alone on the right", (sizes(), who()), ([3, 1], gone))
