@@ -164,8 +164,8 @@ try:
         keys(ALT, 0x36); time.sleep(1.5); shot("7-multi"); keys(ALT, 0x36); time.sleep(1); check("Multi Command and back", (sizes(), who()), ([2, 2], "1"))
     step("shared", shared)
     def running():
-        go(3); run("$w=$Host.UI.RawUI.WindowSize.Width;1..60|%{\"line $_\";sleep -m 100};ac C:\\r.txt \"done$env:T-$w-$($Host.UI.RawUI.WindowSize.Width)\"")
-        time.sleep(1); drag(tab(1, 0), after(0)); drag(tab(0, 2), after(1)); merge(); r = last(12); shot("8-stream"); log("streamed", r)
+        go(3); run("$w=$Host.UI.RawUI.WindowSize.Width;1..160|%{\"line $_\";sleep -m 100};ac C:\\r.txt \"done$env:T-$w-$($Host.UI.RawUI.WindowSize.Width)\"")
+        time.sleep(1); drag(tab(1, 0), after(0)); drag(tab(0, 2), after(1)); merge(); r = last(25); shot("8-stream"); log("streamed", r)
         check("output keeps running through move and join", (r or "").startswith("done1-"), True); w = (r or "0-0-0").split("-"); check("the terminal grew with its pane", int(w[2]) > int(w[1]), True)
         check("one pane, all sessions", (sizes(), sorted(order())), ([4], list("1234")))
     step("running", running)
