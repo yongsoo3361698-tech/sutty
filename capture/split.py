@@ -111,7 +111,7 @@ def reset():
     check("back to one pane", len(sizes()), 1)
 def newtab(name):
     n = sum(sizes()); keys(CTRL, 0x54); time.sleep(1); shot("menu-"+name)
-    for _ in range(3): keys(0x28); time.sleep(.1)
+    for _ in range(2): keys(0x28); time.sleep(.1)
     keys(ENTER); end = time.time()+15
     while sum(sizes()) == n and time.time() < end: time.sleep(.3)
     end = time.time()+20
