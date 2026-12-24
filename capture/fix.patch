@@ -1,0 +1,20 @@
+diff --git a/src/sutty.UI/Views/MainWindow.xaml.cs b/src/sutty.UI/Views/MainWindow.xaml.cs
+index de58969..66802df 100644
+--- a/src/sutty.UI/Views/MainWindow.xaml.cs
++++ b/src/sutty.UI/Views/MainWindow.xaml.cs
+@@ -3518,6 +3518,15 @@ namespace sutty.UI.Views
+             if (ReferenceEquals(LeftNav.SelectedItem, item) &&
+                 Enum.TryParse<AppGlobalPage>(tag, out var page))
+             {
++                // Removing and re-adding the page on screen can deliver its Unloaded late, which
++                // empties the file browser. Refresh it in place instead.
++                if (_navigation.IsGlobalPageOpen(page) &&
++                    (_shellState.IsDetailsPaneOpen || _shellState.IsFullPageVisible))
++                {
++                    GetGlobalPage(page);
++                    UpdateSessionArea();
++                    return;
++                }
+                 NavigateGlobal(page);
+             }
+             else
