@@ -49,7 +49,11 @@ def strips():
         own = min((h for h in hosts if abs((h[1]+h[3])-(t[1]+t[3])) < 24 and h[0] >= t[2]-2), key=lambda h: h[0]); groups[own].append(t)
     return [groups[h] for h in sorted(groups, key=lambda h: (h[0]//60*0 + h[1]//60, h[0]))], sorted(hosts, key=lambda h: (h[1]//60, h[0]))
 def sizes(): return [len(g) for g in strips()[0]]
-def pos(x, y): auto.SetCursorPos(int(x), int(y)); u.mouse_event(1, 1, 0, 0, 0); u.mouse_event(1, -1, 0, 0, 0)
+W, HH = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+def pos(x, y): u.mouse_event(0x8001, int((int(x)+.5)*65536/W), int((int(y)+.5)*65536/HH), 0, 0)
+def at(x, y):
+    try: c = auto.ControlFromPoint(int(x), int(y)); return c.ControlTypeName, c.Name[:30], c.ClassName, rect(c)
+    except Exception as e: return repr(e)
 def down(): u.mouse_event(2, 0, 0, 0, 0)
 def up(): u.mouse_event(4, 0, 0, 0, 0)
 def click(x, y): pos(x, y); time.sleep(.15); down(); time.sleep(.05); up(); time.sleep(.5)
@@ -85,12 +89,14 @@ def check(name, got, want):
 def step(name, f):
     try: f()
     except Exception: bad.append(name); log("ERROR", name, traceback.format_exc(limit=4)); up(); shot("error-"+name)
+drags = [0]
 def drag(a, b, cancel=False, wait=.4, during=None):
+    drags[0] += 1; log("drag", drags[0], a, "->", b, "from", at(*a), "to", at(*b))
     ax, ay = a; bx, by = b; pos(ax, ay); time.sleep(.3); down(); time.sleep(.15)
     for i in range(1, 9): pos(ax+i*4, ay+i//2); time.sleep(.03)
     time.sleep(.3)
     for i in range(1, 21): pos(ax+32+(bx-ax-32)*i/20, ay+4+(by-ay-4)*i/20); time.sleep(.025)
-    time.sleep(wait)
+    time.sleep(wait); p = auto.GetCursorPos(); log("  held", bool(u.GetAsyncKeyState(1) & 0x8000), "cursor", p); shot(f"drag-{drags[0]}")
     if during: during()
     if cancel: u.keybd_event(ESC, 1, 0, 0); u.keybd_event(ESC, 1, 2, 0); time.sleep(.3)
     up(); time.sleep(1.2)
@@ -104,17 +110,24 @@ def reset():
     for _ in range(4): merge()
     check("back to one pane", len(sizes()), 1)
 def newtab(name):
-    n = sum(sizes()); keys(CTRL, 0x54); time.sleep(1); shot("menu-"+name); m = [(c.ControlTypeName, rect(c)) for c in walk(auto.GetRootControl()) if c.Name == "로컬 PowerShell" and c.ProcessId == proc.pid]; log("menu", name, m)
-    click(*mid(m[-1][1])); time.sleep(4); log("tabs", n, "->", sum(sizes())); shot("opened-"+name)
-    if sum(sizes()) == n:
-        keys(ESC); time.sleep(.5); go(1); keys(CTRL, 0x54); time.sleep(1); [keys(0x28) for _ in range(3)]; shot("menu-keys-"+name); keys(ENTER); time.sleep(4); log("by keys", sum(sizes()))
-    run(f"$env:T='{name}'"); time.sleep(.4)
+    n = sum(sizes()); keys(CTRL, 0x54); time.sleep(1); shot("menu-"+name)
+    for _ in range(3): keys(0x28); time.sleep(.1)
+    keys(ENTER); end = time.time()+15
+    while sum(sizes()) == n and time.time() < end: time.sleep(.3)
+    end = time.time()+20
+    while time.time() < end:
+        time.sleep(1.5); run(f"$env:T='{name}'"); time.sleep(.4)
+        if who() == name: return
 try:
     win = window(); H = win.NativeWindowHandle; time.sleep(8)
     u.keybd_event(0x87, 0, 0, 0); u.keybd_event(0x87, 0, 2, 0); u.SetForegroundWindow(H); u.SetWindowPos(H, 0, 0, 0, min(1700, u.GetSystemMetrics(0)), min(1000, u.GetSystemMetrics(1)-40), 4); time.sleep(1)
     log("window", rect(win), "front", u.GetForegroundWindow() == H)
     def tabs():
-        x, y = body(0); click(x, y); run("$env:T='1'"); time.sleep(.4)
+        x, y = body(0); end = time.time()+60
+        while time.time() < end:
+            click(x, y); run("$env:T='1'"); time.sleep(1)
+            if who() == "1": break
+        time.sleep(3); click(x, y); keys(CTRL, 0x43)
         for n in "234": newtab(n)
         check("four tabs, each its own shell", (sizes(), order()), ([4], "1234"))
         keys(CTRL, 0x39); time.sleep(.6); check("Ctrl+9 is the last tab", who(), "4")
