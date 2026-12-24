@@ -48,7 +48,7 @@ def key(*vks):
     for v in reversed(vks): u.keybd_event(v,0,2,0); time.sleep(.03)
     return True
 ALT, CTRL, SHIFT, TAB = 0x12, 0x11, 0x10, 9
-uia = auto._AutomationClient.instance().IUIAutomation
+uia = auto.uiautomation._AutomationClient.instance().IUIAutomation
 COND = uia.CreateAndCondition(uia.CreatePropertyCondition(30003, 50022), uia.CreatePropertyCondition(30002, proc.pid))
 def tips():
     r = set()
