@@ -44,8 +44,8 @@ def press(): u.mouse_event(2,0,0,0,0); time.sleep(.05); u.mouse_event(4,0,0,0,0)
 def click(c): l,t,r,b = rect(c); move((l+r)//2, (t+b)//2); time.sleep(.2); press(); time.sleep(.8)
 def key(*vks):
     if u.GetForegroundWindow() != H: log("SKIPPED INPUT: app not in front", vks); return False
-    for v in vks: u.keybd_event(v,0,0,0); time.sleep(.03)
-    for v in reversed(vks): u.keybd_event(v,0,2,0); time.sleep(.03)
+    for v in vks: u.keybd_event(v,u.MapVirtualKeyW(v,0),0,0); time.sleep(.03)
+    for v in reversed(vks): u.keybd_event(v,u.MapVirtualKeyW(v,0),2,0); time.sleep(.03)
     return True
 ALT, CTRL, SHIFT, TAB = 0x12, 0x11, 0x10, 9
 uia = auto.uiautomation._AutomationClient.instance().IUIAutomation
@@ -99,6 +99,7 @@ try:
     step("home tooltip", home)
     def click_terminal(): move(cx, cy); time.sleep(.2); press(); time.sleep(.5); away(); log("focus", focus())
     step("terminal focus", click_terminal)
+    step("close home", lambda: click(find(win, "보조 패널 닫기")))
     for n in (1,2,3,4,5,6,7):
         def toggle():
             click_terminal(); before = page(); key(ALT, 0x30+n); watch(f"alt{n}-open"); opened = page(); f1 = focus()
@@ -118,11 +119,19 @@ try:
         front(); click(visible(win, "Home", "홈", type="ListItemControl")[0]); away()
         for i in range(14): key(TAB); watch(f"tab{i:02}", 1.8); log("  focus", focus())
     step("tab key", tabbing)
-    def menu():
-        e = [c for c,_ in walk(win) if c.ControlTypeName == "EditControl" and not c.IsOffscreen]; log("edit", [x.AutomationId for x in e]); click(e[0]); u.mouse_event(8,0,0,0,0); u.mouse_event(16,0,0,0,0); time.sleep(1.2); shot("text-menu"); key(0x1B)
-    step("text menu", menu)
     def copy():
-        front(); click_terminal(); b = [c for c in visible(win, "현재 화면 텍스트 복사") ]; log("copy buttons", len(b)); click(b[0]); away(); watch("copy-feedback", 3)
+        front(); click_terminal(); b = visible(win, "현재 화면 텍스트 복사"); log("copy buttons", [rect(x) for x in b]); l,t,r,bt = rect(b[0]); move((l+r)//2,(t+bt)//2); time.sleep(.2); press(); watch("copy-feedback", 3)
+        log("clipboard", repr(auto.GetClipboardText()[:80]))
     step("copy", copy)
+    def menu():
+        if not visible(win, "서버 주소", type="EditControl"): click(find(win, "홈", type="ListItemControl"))
+        click(find(win, "서버 주소", type="EditControl")); key(0x41); key(0x42); l,t,r,b = rect(find(win, "서버 주소", type="EditControl")); move(l+20,(t+b)//2); u.mouse_event(8,0,0,0,0); u.mouse_event(16,0,0,0,0); time.sleep(1.5); shot("text-menu"); key(0x1B)
+    step("text menu", menu)
+    def outside():
+        # The same shortcuts with focus on an app control instead of the terminal.
+        for n in (2, 4, 7):
+            front(); click(find(win, "호스트" if n != 2 else "전송", type="ListItemControl")); away(); a = page(); key(ALT, 0x30+n); time.sleep(1.5); b = page(); key(ALT, 0x30+n); time.sleep(1.5); c = page()
+            log(f"KEY outside Alt+{n}", "side panel", a[0], b[0], c[0], "new text", [x for x in b[1] if x not in a[1]][:5])
+    step("outside terminal", outside)
 finally:
     ImageGrab.grab().save(out/"desktop.png"); proc.kill(); LOG.close()
