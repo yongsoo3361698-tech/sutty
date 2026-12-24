@@ -126,8 +126,21 @@ def answer(seconds=40):
             except Exception: pass
         time.sleep(.3)
     log("ssh prompts", done)
+def prompt(text):
+    # Keys sent before the shell draws its prompt are lost, so read the screen first.
+    for attempt in range(2):
+        end = time.time()+20
+        while time.time() < end:
+            try:
+                b = visible(win, "현재 화면 텍스트 복사")
+                if b: click(b[-1])
+                if text in (auto.GetClipboardText() or ""): log("prompt ready", text); return
+            except Exception: pass
+            time.sleep(.5)
+        log("no prompt, opening another tab"); click(find(win, "Add New Tab")); click(find(win, "로컬 PowerShell")); time.sleep(3)
+    raise RuntimeError("terminal never became ready")
 def local_tab():
-    terminal(); auto.SendKeys(f'cd "{local}"' + "{Enter}", interval=.01, waitTime=1.5)
+    prompt("PS C:"); terminal(); auto.SendKeys(f'cd "{local}"' + "{Enter}", interval=.02, waitTime=.5); prompt("local-shell-folder>")
     try: click(find(win, "보조 패널 닫기", t=2))
     except Exception: pass
     terminal(); state("1-local-start"); alt(9); state("2-local-alt9"); alt(9); state("3-local-alt9-again")
@@ -138,6 +151,6 @@ def ssh_tab():
     state("a-ssh-start"); alt(9, 3); state("b-ssh-alt9"); alt(9); state("c-ssh-alt9-again"); alt(8); state("d-ssh-alt8")
 try:
     win = window(); H = win.NativeWindowHandle; time.sleep(5); front(); u.SetWindowPos(H, 0, 0, 0, 1000, 720, 4); time.sleep(.5)
-    step("local", local_tab); step("ssh", ssh_tab)
+    step("local", local_tab)
 finally:
     ImageGrab.grab().save(out/"desktop.png"); subprocess.run(["taskkill","/F","/T","/PID",str(proc.pid)], capture_output=True); LOG.close()
