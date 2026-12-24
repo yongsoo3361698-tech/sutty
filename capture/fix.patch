@@ -1,8 +1,8 @@
 diff --git a/src/sutty.UI/Views/MainWindow.xaml.cs b/src/sutty.UI/Views/MainWindow.xaml.cs
-index de58969..a8153e7 100644
+index de58969..80e8df5 100644
 --- a/src/sutty.UI/Views/MainWindow.xaml.cs
 +++ b/src/sutty.UI/Views/MainWindow.xaml.cs
-@@ -2479,8 +2479,15 @@ namespace sutty.UI.Views
+@@ -2479,8 +2479,16 @@ namespace sutty.UI.Views
                  return;
              }
  
@@ -12,7 +12,8 @@ index de58969..a8153e7 100644
 +            // the selected local shell. Like Alt+9 on an SSH tab, a second press keeps it open.
 +            if (navigationNumber == 9)
 +            {
-+                SelectNavigationItem(AppGlobalPage.Transfers.ToString());
++                if (!_navigation.IsGlobalPageOpen(AppGlobalPage.Transfers))
++                    SelectNavigationItem(AppGlobalPage.Transfers.ToString());
 +                return;
 +            }
 +

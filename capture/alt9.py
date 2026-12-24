@@ -139,12 +139,12 @@ def prompt(more_than=60, seconds=30):
     raise RuntimeError("terminal never became ready")
 def local_tab():
     click(find(win, "Add New Tab")); click(find(win, "로컬 PowerShell")); time.sleep(2)
-    n = prompt(); terminal(); auto.SendKeys(f'cd "{local}"' + "{Enter}", interval=.02, waitTime=.5); prompt(n+200)
+    n = prompt(); terminal(); [(key(v), time.sleep(.05)) for v in (0x43,0x44,0x20,0xBE,0xBE,0x0D)]; time.sleep(2)
     try: click(find(win, "보조 패널 닫기", t=2))
     except Exception: pass
-    terminal(); state("1-local-start"); alt(9); state("2-local-alt9"); alt(9); state("3-local-alt9-again")
+    terminal(); state("1-local-start"); alt(9); state("2-local-alt9"); alt(9); state("3-local-alt9-again"); alt(9); state("3b-third")
     alt(8); state("4-local-alt8"); alt(1); state("5-local-home"); alt(9); state("6-home-then-alt9"); alt(3); state("7-alt3-closes")
-    click(find(win, "호스트", type="ListItemControl")); state("8-app-focus"); alt(9); state("9-app-focus-alt9"); alt(8)
+    click(find(win, "호스트", type="ListItemControl")); state("8-app-focus"); alt(9); state("9-app-focus-alt9"); click(find(win, "전송", type="ListItemControl")); time.sleep(1.5); state("10-rail-click-while-open"); alt(8)
 def ssh_tab():
     subprocess.Popen([app, "-ssh", "term@127.0.0.1", "-P", str(port[0])]); time.sleep(3); front(); answer(); time.sleep(3); front(); terminal()
     state("a-ssh-start"); alt(9, 3); state("b-ssh-alt9"); alt(9); state("c-ssh-alt9-again"); alt(8); state("d-ssh-alt8")
