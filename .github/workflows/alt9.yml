@@ -1,0 +1,34 @@
+name: Alt+9 repro (temporary)
+on:
+  push:
+    branches: [ci/alt9-repro]
+permissions:
+  contents: read
+jobs:
+  tooltip:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { variant: [before, after] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - if: matrix.variant == 'after'
+        shell: pwsh
+        run: |
+          git apply --ignore-whitespace capture/fix.patch
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --stat
+      - run: dotnet restore .\sutty.slnx --locked-mode -p:Platform=x64 -p:Configuration=Release -p:PublishReadyToRun=false -p:PublishTrimmed=false
+      - run: dotnet publish .\src\sutty.UI\sutty.UI.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output .\app -p:Platform=x64 -p:GenerateAppxPackageOnBuild=false -p:AppxPackageSigningEnabled=false -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugSymbols=false -p:DebugType=None
+      - run: pip install --disable-pip-version-check uiautomation==2.0.29 pillow asyncssh==2.24.1
+      - run: python capture/alt9.py app/sutty.exe out
+        env: { PYTHONUTF8: 1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.variant }}", path: out, retention-days: 7 }
