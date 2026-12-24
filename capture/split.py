@@ -100,7 +100,7 @@ def drag(a, b, cancel=False, wait=.4, during=None):
     for i in range(1, 21): pos(ax+32+(bx-ax-32)*i/20, ay+4+(by-ay-4)*i/20); time.sleep(.025)
     time.sleep(wait); p = auto.GetCursorPos(); log("  held", bool(u.GetAsyncKeyState(1) & 0x8000), "cursor", p); shot(f"drag-{drags[0]}")
     if during: during()
-    if cancel: diag("press escape"); u.keybd_event(ESC, 1, 0, 0); u.keybd_event(ESC, 1, 2, 0); time.sleep(.3)
+    if cancel: diag("press escape"); u.keybd_event(ESC, 1, 0, 0); time.sleep(.06); u.keybd_event(ESC, 1, 2, 0); time.sleep(.3)
     up(); time.sleep(1.2)
 def tab(s, i): r = strips()[0][s][i]; return r[0]+24, (r[1]+r[3])//2
 def after(s): r = strips()[0][s][-1]; return r[2]-6, (r[1]+r[3])//2
@@ -122,7 +122,7 @@ def newtab(name):
         if who() == name: return
 try:
     win = window(); H = win.NativeWindowHandle; time.sleep(8)
-    u.keybd_event(0x87, 0, 0, 0); u.keybd_event(0x87, 0, 2, 0); u.SetForegroundWindow(H); u.SetWindowPos(H, 0, 0, 0, min(1700, u.GetSystemMetrics(0)), min(1000, u.GetSystemMetrics(1)-40), 4); time.sleep(1)
+    u.keybd_event(0x87, 0, 0, 0); u.keybd_event(0x87, 0, 2, 0); u.SetForegroundWindow(H); u.SetWindowPos(H, 0, 0, 0, min(1912, u.GetSystemMetrics(0)), min(1000, u.GetSystemMetrics(1)-40), 4); time.sleep(1)
     log("window", rect(win), "front", u.GetForegroundWindow() == H)
     def tabs():
         x, y = body(0); end = time.time()+60
