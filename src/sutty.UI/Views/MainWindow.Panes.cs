@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<int, PaneView> _paneViews = [];
     private readonly string _tabDragToken = Guid.NewGuid().ToString("N");
     private DispatcherQueueTimer? _paneNoticeTimer;
-    private DispatcherQueueTimer? _dragEscapeTimer;
+    private DispatcherQueueTimer? _dragTimer;
     private bool _holdingPaneFocus;
     private int _paneFocusVersion;
 
@@ -54,9 +54,9 @@ public sealed partial class MainWindow
         _paneNoticeTimer.Interval = TimeSpan.FromSeconds(3);
         _paneNoticeTimer.IsRepeating = false;
         _paneNoticeTimer.Tick += (_, _) => PaneNotice.Visibility = Visibility.Collapsed;
-        _dragEscapeTimer = DispatcherQueue.CreateTimer();
-        _dragEscapeTimer.Interval = TimeSpan.FromMilliseconds(30);
-        _dragEscapeTimer.Tick += DragEscapeTimer_Tick;
+        _dragTimer = DispatcherQueue.CreateTimer();
+        _dragTimer.Interval = TimeSpan.FromMilliseconds(10);
+        _dragTimer.Tick += DragTimer_Tick;
         SyncPanes();
     }
 
@@ -474,30 +474,54 @@ public sealed partial class MainWindow
         _diagTimer?.Dispose();
         _diagTimer = new System.Threading.Timer(_ => { var k = GetAsyncKeyState(VirtualKeyEscape); if (k != 0) Diag($"pool escape {k}"); }, null, 0, 15);
         _ = GetAsyncKeyState(VirtualKeyEscape); // Forget an Escape from before the drag.
-        _dragEscapeTimer?.Start();
+        _dragTimer?.Start();
         // No text or file format: a terminal or file list cannot take a tab as its own drop.
         args.Data.Properties[TabDragKey] = _tabDragToken;
         args.Data.RequestedOperation = DataPackageOperation.Move;
     }
 
     // A terminal is a web view in another process and keeps the keyboard during a drag, so
-    // neither XAML nor its drag operation sees Escape. Ask Windows for the key instead.
-    private void DragEscapeTimer_Tick(DispatcherQueueTimer sender, object args)
+    // neither XAML nor its drag operation sees Escape. Ask Windows for the key instead. A strip
+    // is also told only when a drag enters it, so the mark follows the pointer from here.
+    private void DragTimer_Tick(DispatcherQueueTimer sender, object args)
     {
         if (!_tabDrag.IsActive || _windowClosing)
         {
             sender.Stop();
             return;
         }
-        Diag("tick " + Cur());
-        if (GetAsyncKeyState(VirtualKeyEscape) == 0) return;
-        Diag("ui escape");
+        if (GetAsyncKeyState(VirtualKeyEscape) == 0)
+        {
+            MoveInsertionMark();
+            return;
+        }
         sender.Stop();
         _tabDrag.Refuse();
         ClearDropFeedback();
     }
 
+    private void MoveInsertionMark()
+    {
+        if (_paneViews.Values.FirstOrDefault(view => view.IsShowingInsertion) is not { } view ||
+            Root.XamlRoot is not { } root || !GetCursorPos(out var cursor) ||
+            !ScreenToClient(WinRT.Interop.WindowNative.GetWindowHandle(this), ref cursor))
+            return;
+        var pointer = Root.TransformToVisual(view).TransformPoint(new Windows.Foundation.Point(
+            cursor.X / root.RasterizationScale, cursor.Y / root.RasterizationScale));
+        // A drag by touch or pen leaves the mouse cursor somewhere else.
+        if (pointer.X >= 0 && pointer.X <= view.ActualWidth && pointer.Y >= 0 && pointer.Y <= view.Tabs.ActualHeight)
+            view.ShowInsertion(pointer.X);
+    }
+
     private const int VirtualKeyEscape = 0x1B;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out Windows.Graphics.PointInt32 point);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ScreenToClient(IntPtr window, ref Windows.Graphics.PointInt32 point);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
@@ -511,8 +535,7 @@ public sealed partial class MainWindow
     {
         if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
-        var shown = view.ShowInsertion(e);
-        Diag($"over x={e.GetPosition(Root).X:0} cursor={Cur()} index={shown}");
+        view.ShowInsertion(e.GetPosition(view).X);
     }
 
     // The source strip is still inside its drag here, and moving its last tab removes the
@@ -522,7 +545,7 @@ public sealed partial class MainWindow
         Diag($"drop x={e.GetPosition(Root).X:0} cursor={Cur()} mods={e.Modifiers}");
         if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
-        _tabDrag.ReserveDrop(view.PaneId, view.ShowInsertion(e));
+        _tabDrag.ReserveDrop(view.PaneId, view.ShowInsertion(e.GetPosition(view).X));
         view.ClearDropFeedback();
     }
 
