@@ -129,9 +129,31 @@ final class Workspace: ObservableObject {
     func focusActive() {
         // The view may be placed in the window only after this change is drawn.
         DispatchQueue.main.async { [weak self] in
-            guard let self, canFocus(), let view = activeSession?.view, let window = view.window
-            else { return }
-            window.makeFirstResponder(view)
+            guard let self else { return }
+            let seen = activeSession?.view
+            FocusLog.write("focusActive can=\(canFocus()) view=\(seen != nil) placed=\(seen?.window != nil) key=\(FocusLog.name(NSApp.keyWindow)) first=\(FocusLog.name(seen?.window?.firstResponder))")
+            guard canFocus(), let view = activeSession?.view else { return }
+            guard let window = view.window else {
+                if FocusLog.fixes { view.onPlaced = { [weak self] in self?.focusActive() } }
+                return
+            }
+            FocusLog.write("  given=\(window.makeFirstResponder(view))")
         }
+    }
+}
+
+enum FocusLog {
+    static let fixes = ProcessInfo.processInfo.environment["SUTTY_FOCUS_FIX"] == "1"
+    static let start = Date()
+    static func name(_ object: AnyObject?) -> String { object.map { String(describing: type(of: $0)) } ?? "nil" }
+    static func write(_ line: String) {
+        guard let folder = ProcessInfo.processInfo.environment["SUTTY_DATA"] else { return }
+        let path = folder + "/focus.log"
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        file.seekToEndOfFile()
+        let time = String(format: "%.3f ", Date().timeIntervalSince(start))
+        file.write(Data((time + line + "\n").utf8))
+        file.closeFile()
     }
 }

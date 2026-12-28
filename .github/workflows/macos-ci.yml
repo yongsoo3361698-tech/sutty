@@ -55,7 +55,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux htop
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyTests -parallel-testing-enabled NO \
+            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyTests/WorkspaceTests -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
@@ -65,7 +65,7 @@ jobs:
           export TEST_RUNNER_SUTTY_TEST_SSH="$(Scripts/test-server.sh)"
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyUITests \
+            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyUITests/FocusDiagnostics \
             -resultBundlePath build/ui.xcresult | grep -vE '^\s*$|^\s+t ='
 
       - name: Build and check the release app

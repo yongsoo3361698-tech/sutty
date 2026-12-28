@@ -110,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Without a bundle, as in tests, the app would have no menu and no window in front.
         NSApp.setActivationPolicy(.regular)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            FocusLog.write("key \(event.charactersIgnoringModifiers ?? "")|\(event.modifierFlags.rawValue >> 16) window=\(FocusLog.name(event.window)) first=\(FocusLog.name(event.window?.firstResponder)) keyWindow=\(FocusLog.name(NSApp.keyWindow))")
             guard AppShortcuts.actsAgain(event) else { return nil }
             guard let terminal = event.window?.firstResponder as? TerminalSurface else { return event }
             return terminal.prepare(event)

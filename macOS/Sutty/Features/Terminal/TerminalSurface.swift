@@ -259,6 +259,15 @@ final class TerminalSurface: TerminalView {
         if terminal.mouseMode == .off { paste(self) } else { super.rightMouseDown(with: event) }
     }
 
+    var onPlaced: (() -> Void)?
+    func placed() {
+        guard window != nil else { return }
+        FocusLog.write("placed waits=\(onPlaced != nil)")
+        let action = onPlaced
+        onPlaced = nil
+        action?()
+    }
+
     /// False while there is nothing to type to.
     var canPaste: () -> Bool = { true }
     private var isAsking = false

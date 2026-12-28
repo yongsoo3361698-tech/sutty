@@ -277,3 +277,64 @@ final class TerminalUITests: XCTestCase {
         add(picture)
     }
 }
+
+final class FocusDiagnostics: XCTestCase {
+    private var app = XCUIApplication()
+
+    private func screen() -> String {
+        NSPasteboard.general.clearContents()
+        app.buttons["copyScreen"].click()
+        Thread.sleep(forTimeInterval: 0.3)
+        return NSPasteboard.general.string(forType: .string) ?? ""
+    }
+    private func arrives(_ number: Int) -> Bool {
+        app.typeText("printf 'n=%s\\n' $((1000+\(number)))\r")
+        for _ in 0..<10 {
+            if screen().contains("n=\(1000 + number)") { return true }
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        return false
+    }
+    private func check(_ what: String, _ number: Int) {
+        if arrives(number) { return print("DIAG \(what) \(number) ok") }
+        let seen = screen().suffix(200).replacingOccurrences(of: "\n", with: "~")
+        Thread.sleep(forTimeInterval: 2)
+        print("DIAG \(what) \(number) LOST, a second try \(arrives(number + 500) ? "arrives" : "is LOST too"): \(seen)")
+    }
+    private func printLog(_ what: String) {
+        let path = (app.launchEnvironment["SUTTY_DATA"] ?? "") + "/focus.log"
+        for line in ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "no log").split(separator: "\n") { print("FOCUS \(what) \(line)") }
+    }
+
+    func testWhereKeysGo() throws {
+        for fix in ["0", "1"] {
+            for round in 1...6 {
+                app = XCUIApplication()
+                app.launchEnvironment["SUTTY_FOCUS_FIX"] = fix
+                try app.launchForTest()
+                check("fix=\(fix) launch", round)
+                if round < 6 {
+                    printLog("fix=\(fix) launch \(round)")
+                    app.terminate()
+                }
+            }
+            for round in 11...18 {
+                app.typeKey("t", modifierFlags: .command)
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Local shell'")).firstMatch.click()
+                _ = app.descendants(matching: .any).matching(identifier: "tab").element(boundBy: 1).waitForExistence(timeout: 10)
+                check("fix=\(fix) menu", round)
+                app.typeKey("w", modifierFlags: .command)
+                Thread.sleep(forTimeInterval: 1)
+            }
+            for round in 21...28 {
+                app.openLocalShell()
+                _ = app.descendants(matching: .any).matching(identifier: "tab").element(boundBy: 1).waitForExistence(timeout: 10)
+                check("fix=\(fix) file", round)
+                app.typeKey("w", modifierFlags: .command)
+                Thread.sleep(forTimeInterval: 1)
+            }
+            printLog("fix=\(fix) tabs")
+            app.terminate()
+        }
+    }
+}

@@ -25,6 +25,7 @@ struct TerminalHost: NSViewRepresentable {
             bounds.intersection(dirtyRect).fill()
         }
         override func resizeSubviews(withOldSize oldSize: NSSize) { subviews.forEach { $0.frame = bounds } }
+        override func viewDidMoveToWindow() { subviews.forEach { ($0 as? TerminalSurface)?.placed() } }
     }
 
     func makeNSView(context: Context) -> Holder { Holder() }
@@ -41,6 +42,7 @@ struct TerminalHost: NSViewRepresentable {
         view.removeFromSuperview()
         view.frame = holder.bounds
         holder.addSubview(view)
+        view.placed()
     }
 }
 
