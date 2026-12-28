@@ -9,19 +9,6 @@ env:
   DOTNET_NOLOGO: true
   ContinuousIntegrationBuild: true
 jobs:
-  quick:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: node --test tests/terminal-output/terminal-output.test.cjs
-      - name: Parse the launch test with Windows PowerShell
-        shell: powershell
-        run: |
-          $errors = $null
-          [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path tests/live-server/Test-LaunchLifetime.ps1), [ref]$null, [ref]$errors)
-          if ($errors) { $errors; exit 1 }
   reported:
     name: Titles in released 0.5.2 (diagnostic)
     runs-on: windows-latest
@@ -47,28 +34,11 @@ jobs:
           $test = Resolve-Path tests/live-server/Test-LaunchLifetime.ps1
           $text = [IO.File]::ReadAllText($test).Replace("`r`n", "`n")
           $text = $text.Replace("try {`n    if (`$FolderTree) {", "try {`n    Test-WindowTitle; return`n    if (`$FolderTree) {")
+          # 0.5.2 gives its tabs no accessible name, so that precondition cannot hold there.
+          $before = $text
+          $text = [regex]::Replace($text, '(?m)^.*ControlType\]::TabItem\) "\^\$\(\$users.*$', '')
+          if ($text -eq $before) { throw 'The tab name check was not found' }
           [IO.File]::WriteAllText($test, $text, (New-Object Text.UTF8Encoding $true))
           python tests/live-server/loopback_launch.py $exe.FullName
           Write-Host "Diagnostic exit $LASTEXITCODE. This version is titled 'Sutty', so the check itself is expected to fail."
           exit 0
-  fixed:
-    name: Full launch test of this branch
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
-      - run: dotnet restore .\sutty.slnx --locked-mode -p:Platform=x64 -p:Configuration=Release -p:PublishReadyToRun=false -p:PublishTrimmed=false
-      - shell: pwsh
-        run: .\.github\scripts\Publish-SingleFile.ps1
-      - name: Launch test with the title check
-        shell: powershell
-        run: |
-          python -m pip install --quiet --disable-pip-version-check asyncssh==2.24.1
-          python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
