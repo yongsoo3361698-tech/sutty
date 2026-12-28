@@ -59,6 +59,9 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
+      - name: Probe the keyboard focus
+        run: Scripts/focus-probe.sh build/Build/Products/Debug/Sutty.app
+
       - name: Test the real window, keyboard and clipboard
         if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         run: |

@@ -109,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         // Without a bundle, as in tests, the app would have no menu and no window in front.
         NSApp.setActivationPolicy(.regular)
+        FocusProbe.shared.begin()
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             FocusLog.write("key \(event.charactersIgnoringModifiers ?? "")|\(event.modifierFlags.rawValue >> 16) window=\(FocusLog.name(event.window)) first=\(FocusLog.name(event.window?.firstResponder)) keyWindow=\(FocusLog.name(NSApp.keyWindow))")
             guard AppShortcuts.actsAgain(event) else { return nil }
@@ -134,5 +135,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task { sender.reply(toApplicationShouldTerminate: await AppModel.shared.quit()) }
         return .terminateLater
+    }
+}
+
+/// Temporary: where the keyboard is after the app starts and after a tab opens, without UI automation.
+@MainActor
+final class FocusProbe {
+    static let shared = FocusProbe()
+    private var last = ""
+    private var timer: Timer?
+
+    private var model: AppModel { .shared }
+    private var isAtTerminal: Bool {
+        guard let view = model.workspace.activeSession?.view, let window = view.window else { return false }
+        return window.firstResponder === view
+    }
+    private func state() -> String {
+        let view = model.workspace.activeSession?.view
+        return "tabs=\(model.workspace.sessions.count) placed=\(view?.window != nil) terminal=\(isAtTerminal) key=\(FocusLog.name(NSApp.keyWindow)) keyIsMain=\(view?.window != nil && NSApp.keyWindow === view?.window) active=\(NSApp.isActive) first=\(FocusLog.name(view?.window?.firstResponder))"
+    }
+    private func watch() {
+        let now = state()
+        if now != last { last = now; FocusLog.write("STATE " + now) }
+    }
+    private func pause(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+
+    func begin() {
+        guard let mode = ProcessInfo.processInfo.environment["SUTTY_FOCUS_PROBE"] else { return }
+        FocusLog.write("begin \(mode)")
+        let timer = Timer(timeInterval: 0.02, repeats: true) { _ in MainActor.assumeIsolated { FocusProbe.shared.watch() } }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        Task {
+            for _ in 0..<200 where model.workspace.sessions.isEmpty { await pause(0.1) }
+            await pause(3)
+            FocusLog.write("RESULT launch \(isAtTerminal ? "ok" : "LOST") \(state())")
+            if mode == "tabs" {
+                for round in 1...10 {
+                    await popover()
+                    await result("popover \(round)")
+                    _ = await model.openLocal()
+                    await result("direct \(round)")
+                }
+            }
+            exit(0)
+        }
+    }
+    private func popover() async {
+        model.showsNewTabMenu = true
+        await pause(1)
+        FocusLog.write("menu open: \(state())")
+        model.showsNewTabMenu = false
+        Task { await model.openLocal() }
+        await pause(0.05)
+    }
+    private func result(_ what: String) async {
+        await pause(2)
+        FocusLog.write("RESULT \(what) \(isAtTerminal ? "ok" : "LOST") \(state())")
+        await model.closeActive()
+        await pause(1)
+        FocusLog.write("RESULT \(what) closed \(isAtTerminal ? "ok" : "LOST") \(state())")
     }
 }
