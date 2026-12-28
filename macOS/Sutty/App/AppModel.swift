@@ -180,11 +180,12 @@ final class AppModel: ObservableObject {
     /// Shows the tabs, with what the selected one had open beside it.
     func showSession() { if page != nil { leavePage(); page = nil; panelChanged() } }
 
-    /// A new tab leaves the open page beside it, as only the user closes that. The settings hide the tabs, so they make way.
+    /// A new tab leaves the open page beside it, as only the user closes that. The settings and Multi Command are not beside
+    /// the tabs but in their place, so they make way: a new tab is one that the user sees and types in.
     /// The keyboard goes to the new tab, also from a field of the page.
     func makeWayForNewTab() {
-        if page == .settings { showSession() }
-        guard !coversTerminals, let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), window.firstResponder is NSTextView else { return }
+        if hidesTabs { showSession() }
+        guard let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), window.firstResponder is NSTextView else { return }
         window.makeFirstResponder(nil)
     }
 

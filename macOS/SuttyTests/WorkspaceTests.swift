@@ -328,7 +328,7 @@ struct PanelTests {
         let window = try #require(NSApp.windows.first { $0.identifier == AppModel.windowID })
         let width = model.panelWidth
         defer { model.closePage() }
-        for page in [AppModel.Page.home, .hosts, .transfers, .commands, .assistant, .multi] {
+        for page in [AppModel.Page.home, .hosts, .transfers, .commands, .assistant] {
             model.open(page)
             let session = try #require(await model.openLocal(.bash))
             #expect(model.page == page && model.panelWidth == width)
@@ -347,13 +347,16 @@ struct PanelTests {
         #expect(model.page == .home && window.firstResponder === typed.view)
         await model.close(typed.id)
 
-        // The settings hide the tabs, so a new tab still leaves them.
-        model.open(.settings)
-        let shown = try #require(await model.openLocal(.bash))
-        #expect(model.page == nil)
-        let closed = try #require(await model.openLocal(.bash))
-        #expect(model.page == nil, "A closed panel stays closed")
-        for tab in [shown, closed] { await model.close(tab.id) }
+        // The settings and Multi Command take the place of the tabs, so a new tab still leaves them: it is shown and typed in.
+        for page in [AppModel.Page.settings, .multi] {
+            model.open(page)
+            let shown = try #require(await model.openLocal(.bash))
+            for _ in 0..<100 where window.firstResponder !== shown.view { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(model.page == nil && model.workspace.activeSession === shown && window.firstResponder === shown.view)
+            let closed = try #require(await model.openLocal(.bash))
+            #expect(model.page == nil, "A closed panel stays closed")
+            for tab in [shown, closed] { await model.close(tab.id) }
+        }
     }
 
     /// An SSH tab opens beside the page too, before and after its connection.
@@ -373,6 +376,26 @@ struct PanelTests {
         let session = try #require(await task.value)
         answers.cancel()
         #expect(model.page == .transfers && model.workspace.activeSession === session)
+        await model.close(session.id)
+    }
+
+    /// Multi Command covers the tabs, so an SSH tab is shown in its place instead of opening unseen behind it.
+    @Test func anSSHTabLeavesMultiCommand() async throws {
+        let model = AppModel.shared
+        model.open(.multi)
+        defer { model.closePage() }
+        let task = Task {
+            await model.open(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "127.0.0.1", port: 1)!, user: "u", method: .agent))))
+        }
+        let answers = Task {
+            while !Task.isCancelled {
+                if DialogCenter.shared.current != nil { DialogCenter.shared.reply(.close) }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        let session = try #require(await task.value)
+        answers.cancel()
+        #expect(model.page == nil && !model.coversTerminals && model.workspace.activeSession === session)
         await model.close(session.id)
     }
 }
