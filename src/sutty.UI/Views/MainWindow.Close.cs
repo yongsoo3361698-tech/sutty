@@ -53,7 +53,8 @@ public sealed partial class MainWindow
     private bool _closePromptOpen;
     private bool _allowWindowClose;
 
-    private async Task<bool> ConfirmWorkspacesCloseAsync(IReadOnlyList<SessionWorkspaceView> workspaces, bool closingWindow = false)
+    private async Task<bool> ConfirmWorkspacesCloseAsync(
+        IReadOnlyList<SessionWorkspaceView> workspaces, bool closingWindow = false, string? openShell = null)
     {
         _closePromptOpen = true;
         foreach (var workspace in workspaces) workspace.FileTree.SuspendAutomaticEdits(true);
@@ -84,21 +85,26 @@ public sealed partial class MainWindow
             }
             if (closingWindow && _multiSftpInProgress != 0)
                 affected.Add(Loc.T("다중 서버 전송 진행 중", "Multi-host transfer in progress"));
-            if (affected.Count == 0) return accepted = true;
+            if (affected.Count == 0 && openShell is null) return accepted = true;
+            var shellNotice = openShell is null ? "" : Loc.T(
+                $"{openShell}에 연결되어 있습니다. 닫으면 서버의 셸과 그 안에서 실행 중인 명령이 끝납니다.",
+                $"Connected to {openShell}. Closing ends the shell on the server and the commands that run in it.");
             var dialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
                 Title = closingWindow ? Loc.T("Sutty 종료", "Close Sutty") : Loc.T("서버 연결 종료", "Close server session"),
                 Content = new TextBlock
                 {
-                    Text = string.Join("\n", affected) + "\n\n" +
+                    Text = affected.Count == 0 ? shellNotice :
+                        (openShell is null ? "" : shellNotice + "\n\n") + string.Join("\n", affected) + "\n\n" +
                         Loc.T("진행 중인 전송을 중단합니다. 외부 편집기에서 저장하지 않은 내용은 감지할 수 없으므로 먼저 저장하세요. 편집본은 아래 폴더에 보관됩니다.\n",
                             "Active transfers will stop. Save in your external editor first; unsaved editor content cannot be detected. Working copies are retained in:\n") +
                         sutty.Core.Sftp.RemoteEditSession.DefaultStorageRoot,
                     TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
                     IsTextSelectionEnabled = true,
                 },
-                PrimaryButtonText = Loc.T("중단하고 닫기", "Stop and close"),
+                PrimaryButtonText = affected.Count == 0 ? Loc.T("연결 끊고 닫기", "Disconnect and close")
+                    : Loc.T("중단하고 닫기", "Stop and close"),
                 CloseButtonText = Loc.T("계속 작업", "Keep working"),
                 DefaultButton = ContentDialogButton.Close,
             };
@@ -124,11 +130,11 @@ public sealed partial class MainWindow
         await RequestWindowCloseAsync(userInitiated: true);
     }
 
-    private async Task RequestWindowCloseAsync(bool userInitiated)
+    private async Task RequestWindowCloseAsync(bool userInitiated, string? openShell = null)
     {
         if (_closePromptOpen || _windowClosing) return;
         var workspaces = _sessionWorkspaces.Values.ToArray();
-        if (!await ConfirmWorkspacesCloseAsync(workspaces, closingWindow: true)) return;
+        if (!await ConfirmWorkspacesCloseAsync(workspaces, closingWindow: true, openShell)) return;
         _windowClosing = true;
         _windowLifetime.Cancel();
         // Each request is settled once, including one that is still opening its tab.

@@ -180,9 +180,6 @@ public sealed class MultiSlotVm : ObservableObject
         : Task.FromException<CommandExecutionResult>(
             new InvalidOperationException("Broadcast requires a connected SSH session or running terminal."));
 
-    public bool IsProduction => View?.Session.Info.Tags.Any(tag =>
-        tag.Trim().Equals("prod", StringComparison.OrdinalIgnoreCase) ||
-        tag.Trim().Equals("production", StringComparison.OrdinalIgnoreCase) ||
-        tag.Trim().StartsWith("prod-", StringComparison.OrdinalIgnoreCase) ||
-        tag.Trim().StartsWith("prod_", StringComparison.OrdinalIgnoreCase)) == true;
+    public bool IsProduction => View?.Session.Info is { } info &&
+        sutty.Command.HostEnvironments.IsProduction(info.Environment, info.Tags);
 }

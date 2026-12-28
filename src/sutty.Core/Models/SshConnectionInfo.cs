@@ -35,7 +35,11 @@ public sealed record KeyboardInteractivePrompt(string Request, bool IsEchoed);
 public sealed record KeyboardInteractiveChallenge(
     string Instruction,
     string Language,
-    IReadOnlyList<KeyboardInteractivePrompt> Prompts);
+    IReadOnlyList<KeyboardInteractivePrompt> Prompts)
+{
+    /// <summary>user@host:port of the server that asks: the target or its jump host.</summary>
+    public string Server { get; init; } = "";
+}
 
 /// <summary>Connect 시 세션에 전달되는 연결 정보. UI와 Core가 공유하는 계약.</summary>
 public sealed class SshConnectionInfo

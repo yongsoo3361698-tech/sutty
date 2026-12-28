@@ -2279,8 +2279,8 @@ namespace sutty.UI.Views
                 warning.Children.Add(new TextBlock
                 {
                     Text = Helpers.Loc.T(
-                        $"PROD 태그가 있는 {productionTargets.Length}개 세션이 포함되어 있습니다.",
-                        $"This broadcast includes {productionTargets.Length} session(s) tagged PROD."),
+                        $"운영(PROD)으로 표시한 세션 {productionTargets.Length}개가 포함되어 있습니다.",
+                        $"This broadcast includes {productionTargets.Length} session(s) marked as production."),
                     Foreground = Helpers.ThemeResources.Brush(Root, "StatusRed"),
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     TextWrapping = TextWrapping.Wrap,
@@ -2670,7 +2670,7 @@ namespace sutty.UI.Views
         {
             if (!_shellState.IsSessionContentVisible || _tabDrag.IsActive || SelectedTab is not { } tab)
                 return;
-            await CloseShellTabAsync(tab, automatic: false);
+            await CloseShellTabAsync(tab, automatic: false, byShortcut: true);
         }
 
         /// <summary>
@@ -4002,6 +4002,13 @@ namespace sutty.UI.Views
             try
             {
                 var content = new StackPanel { Spacing = 9, MinWidth = 340 };
+                if (challenge.Server.Length > 0)
+                    content.Children.Add(new TextBlock
+                    {
+                        Text = Helpers.Loc.T($"요청한 서버: {challenge.Server}", $"Requested by: {challenge.Server}"),
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        TextWrapping = TextWrapping.Wrap,
+                    });
                 if (!string.IsNullOrWhiteSpace(challenge.Instruction))
                 {
                     content.Children.Add(new TextBlock

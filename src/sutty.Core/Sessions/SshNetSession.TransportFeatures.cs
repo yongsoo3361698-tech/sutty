@@ -112,6 +112,7 @@ public sealed partial class SshNetSession
                 _routePassword,
                 _route.PrivateKeyPath,
                 _routePassphrase,
+                $"{_route.Username}@{_route.Host}:{_route.Port}",
                 ct);
             var connectionInfo = new Renci.SshNet.ConnectionInfo(
                 _route.Host,

@@ -32,13 +32,25 @@ internal static class ShellTabLifetimeSelfTests
         remote.ObserveSession(SessionState.Disconnected);
         Check(!remote.TryRequestClose(true), "transport and PTY end events request closure only once");
 
-        foreach (var endedState in new[] { SessionState.Disconnected, SessionState.Failed })
-        {
-            var established = new ShellTabLifetimePolicy();
-            established.ObserveSession(SessionState.Connected);
-            established.ObserveSession(endedState);
-            Check(established.TryRequestClose(true), "established SSH disconnect/failure closes its owning tab");
-        }
+        var disconnected = new ShellTabLifetimePolicy();
+        disconnected.ObserveSession(SessionState.Connected);
+        disconnected.ObserveSession(SessionState.Disconnected);
+        Check(disconnected.TryRequestClose(true), "a requested SSH disconnect closes its owning tab");
+
+        // A lost connection takes the shell with it. What the last command printed has to stay.
+        var lost = new ShellTabLifetimePolicy();
+        lost.ObserveSession(SessionState.Connected);
+        lost.ObserveTerminal(TerminalState.Open);
+        lost.ObserveSession(SessionState.Disconnecting);
+        lost.ObserveTerminal(TerminalState.Closed);
+        Check(lost.HasEnded && !lost.TryRequestClose(true), "a shell that ended with its connection keeps its tab");
+        lost.ObserveSession(SessionState.Failed);
+        Check(!lost.TryRequestClose(true) && !lost.CanStartAutomatically, "a lost SSH connection keeps its tab");
+        Check(lost.TryRequestClose(true, evenIfLost: true), "a tab that an external caller waits for still ends");
+        var failedTerminal = new ShellTabLifetimePolicy();
+        failedTerminal.ObserveTerminal(TerminalState.Open);
+        failedTerminal.ObserveTerminal(TerminalState.Failed);
+        Check(failedTerminal.HasEnded && !failedTerminal.TryRequestClose(true), "a lost Telnet connection keeps its tab");
 
         var localOrExternal = new ShellTabLifetimePolicy();
         var otherWorkingTab = new ShellTabLifetimePolicy();
@@ -57,7 +69,7 @@ internal static class ShellTabLifetimeSelfTests
         Check(!restarted.TryRequestClose(true), "an obsolete close callback cannot close a reopening terminal");
         restarted.ObserveTerminal(TerminalState.Open);
         Check(!restarted.TryRequestClose(true), "an obsolete close callback cannot close a running terminal");
-        restarted.ObserveTerminal(TerminalState.Failed);
+        restarted.ObserveTerminal(TerminalState.Closed);
         var requests = 0;
         Parallel.For(0, 32, _ =>
         {

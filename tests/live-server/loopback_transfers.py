@@ -100,7 +100,9 @@ async def echo_line(reader, writer):
 
 
 def destination_command(process):
-    if process.command == "sutty-test-disconnect":
+    if process.command is None:
+        process.stdout.write("fixture shell\r\n")  # Stays open until its connection ends.
+    elif process.command == "sutty-test-disconnect":
         process.channel.get_connection().abort()
     elif process.command == "sutty-test-goodbye":
         # A disconnect message, as a server sends it after an idle limit, instead of a lost socket.

@@ -9,7 +9,7 @@
 | `Ctrl+Shift+₩` (`Ctrl+Shift+Backslash`) | 가장 최근에 추가한 영역을 원래 영역으로 합치기 | Join the newest pane back into the pane it came from |
 | `Ctrl+T` | 새 탭 `+` 메뉴 열기 | Open the new-tab `+` menu |
 | `Ctrl+Shift+N` | Home을 열고 Quick Connect에 포커스 | Open Home and focus Quick Connect for a new SSH connection |
-| `Ctrl+Shift+W` | 선택한 탭 닫기. 탭의 닫기 버튼과 같은 확인을 거침 | Close the selected tab, with the same prompts as its close button |
+| `Ctrl+Shift+W` | 선택한 탭 닫기. SSH·Telnet에 연결되어 있으면 먼저 확인 | Close the selected tab; asks first while SSH or Telnet is connected |
 | `Ctrl+Shift+R` | 끊기거나 실패한 SSH 탭 재연결. 재연결할 수 없으면 무시 | Reconnect a failed or disconnected SSH tab; ignored when reconnect is unavailable |
 | `Alt+1` | Home 보조 패널 열기/닫기 | Open or close the Home supporting pane |
 | `Alt+2` | Hosts 보조 패널 열기/닫기 | Open or close the Hosts supporting pane |

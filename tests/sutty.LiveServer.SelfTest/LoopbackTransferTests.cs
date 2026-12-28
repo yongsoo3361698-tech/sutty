@@ -129,6 +129,7 @@ internal static class LoopbackTransferTests
             KeyboardInteractivePromptAsync = async (challenge, ct) =>
             {
                 Require(challenge.Prompts is [{ IsEchoed: false, Request: "Verification code: " }], "Unexpected authentication prompt.");
+                Require(challenge.Server == $"{username}@127.0.0.1:{targetPort}", "The prompt must name the server that asks, not its jump host.");
                 // Reading a code from a phone takes longer than the 15 seconds a silent server gets.
                 if (Interlocked.Exchange(ref _slowAnswer, 0) == 1) await Task.Delay(TimeSpan.FromSeconds(17), ct);
                 return [Setting("TARGET_CODE")];

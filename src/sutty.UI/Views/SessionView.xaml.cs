@@ -623,7 +623,8 @@ namespace sutty.UI.Views
             var connected = state == SessionState.Connected;
             CommandBox.IsEnabled = connected;
             RunButton.IsEnabled = connected;
-            TerminalSurface.IsEnabled = connected;
+            // An ended shell takes no input, but its output can still be read, searched and copied.
+            TerminalSurface.IsEnabled = connected || _connectedAt != default;
 
             if (initial) return;
 
@@ -649,6 +650,10 @@ namespace sutty.UI.Views
 
                 case SessionState.Failed:
                     AddSystemCell($"Connection failed: {Session.LastError ?? "unknown error"}");
+                    if (_connectedAt != default)
+                        TerminalSurface.Write(Encoding.UTF8.GetBytes(Loc.T(
+                            "\r\n\x1b[0m[sutty: 서버와의 연결이 끊겼습니다. 재연결을 누르면 새 셸을 엽니다.]\r\n",
+                            "\r\n\x1b[0m[sutty: The connection to the server was lost. Reconnect opens a new shell.]\r\n")));
                     break;
             }
         }

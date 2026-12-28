@@ -87,7 +87,7 @@ public sealed partial class MainWindow
                 if (!_panes.Contains(tab) ||
                     !_shellTabLifetimes.TryGetValue(tab, out var registration) ||
                     !ReferenceEquals(registration.Policy, policy) ||
-                    !policy.TryRequestClose(ShouldAutoClose(tab))) continue;
+                    !policy.TryRequestClose(ShouldAutoClose(tab), evenIfLost: _launchRuns.ContainsKey(tab))) continue;
                 // A concurrent manual close already owns the owner's recovery decision.
                 if (!_closingShellTabs.Contains(tab)) await CloseShellTabAsync(tab, automatic: true);
             }
@@ -118,7 +118,15 @@ public sealed partial class MainWindow
 
     private sealed record ShellTabLifetimeRegistration(ShellTabLifetimePolicy Policy, Action Unsubscribe);
 
-    private async Task CloseShellTabAsync(TabViewItem tab, bool automatic)
+    /// <summary>The server whose shell is open in this tab, or null.</summary>
+    private static string? OpenRemoteShell(TabViewItem tab) => tab.DataContext switch
+    {
+        SessionView { HasOpenInteractiveTerminal: true } ssh => $"{ssh.Session.Info.Username}@{ssh.Session.Info.Host}:{ssh.Session.Info.Port}",
+        LocalTerminalView { IsTelnet: true, Terminal.TerminalState: TerminalState.Open } telnet => telnet.ConnectionIdentity,
+        _ => null,
+    };
+
+    private async Task CloseShellTabAsync(TabViewItem tab, bool automatic, bool byShortcut = false)
     {
         if (_closePromptOpen || _windowClosing || !_panes.Contains(tab) ||
             !_closingShellTabs.Add(tab)) return;
@@ -127,10 +135,12 @@ public sealed partial class MainWindow
             // The last caller-owned tab uses the window's recovery prompt and bounded
             // shutdown. Never replace it with a local shell or close unrelated tabs.
             // In a window the user opened themselves, a caller's tab closes like any other.
+            // Ctrl+Shift+W is one key away from Ctrl+W, which deletes a word in the shell.
+            var openShell = byShortcut ? OpenRemoteShell(tab) : null;
             if (_launchWindow && _waitingLaunches == 0 && OpenTabs.Count == 1 &&
                 _launchRuns.ContainsKey(tab))
             {
-                await RequestWindowCloseAsync(userInitiated: !automatic);
+                await RequestWindowCloseAsync(userInitiated: !automatic, openShell);
                 return;
             }
             // The user chose to leave with the last session. The window's own prompt and
@@ -139,12 +149,12 @@ public sealed partial class MainWindow
                     SettingsService.Current.CloseApplicationWithLastSession, OpenTabs.Count,
                     _waitingLaunches + (_openingRun is null ? 0 : 1)))
             {
-                await RequestWindowCloseAsync(userInitiated: !automatic);
+                await RequestWindowCloseAsync(userInitiated: !automatic, openShell);
                 return;
             }
-            if (tab.DataContext is SessionView pendingSession &&
-                _sessionWorkspaces.TryGetValue(pendingSession, out var pendingWorkspace) &&
-                !await ConfirmWorkspacesCloseAsync([pendingWorkspace]))
+            SessionWorkspaceView[] pendingWorkspaces = tab.DataContext is SessionView pendingSession &&
+                _sessionWorkspaces.TryGetValue(pendingSession, out var pendingWorkspace) ? [pendingWorkspace] : [];
+            if (!await ConfirmWorkspacesCloseAsync(pendingWorkspaces, openShell: openShell))
             {
                 // Keep working means keep this owner, including a logout observed during
                 // the manual prompt. Other ended tabs remain queued for their own review.

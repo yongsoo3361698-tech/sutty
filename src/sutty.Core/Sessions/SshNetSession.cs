@@ -750,8 +750,12 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     private void TerminalStream_Closed(object? sender, EventArgs e)
     {
-        if (sender is ShellStream stream)
-            RetireTerminalStream(stream, TerminalState.Closed, error: null, closeStream: false);
+        if (sender is not ShellStream stream) return;
+        // A server that ends the whole connection closes the shell with it. Report the lost
+        // connection first, so that it is not taken for a logout.
+        if (_primary is { IsConnected: false } lost)
+            ReportPrimaryTransportFailure(lost, new SshConnectionException("The server ended the SSH connection."));
+        RetireTerminalStream(stream, TerminalState.Closed, error: null, closeStream: false);
     }
 
     private void CloseTerminalCore()
@@ -1364,6 +1368,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             _password,
             Info.PrivateKeyPath,
             _passphrase,
+            $"{user}@{Info.Host}:{Info.Port}",
             ct,
             tryAgentBeforePassword: Info.TryAgentBeforePassword);
         var (transportHost, transportPort) = GetTargetTransportEndpoint();
@@ -1444,6 +1449,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         string password,
         string privateKeyPath,
         string passphrase,
+        string server,
         CancellationToken ct,
         bool tryAgentBeforePassword = false)
     {
@@ -1455,11 +1461,11 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 // verified. Only ask for a password if it is actually needed.
                 methods.Add(new OptionalAgentAuthentication(user, GetOptionalAgentKeys));
                 methods.Add(new PromptedPasswordAuthentication(user, () => GetLaunchPassword(ct)));
-                methods.Add(BuildKeyboardInteractive(user, "", ct));
+                methods.Add(BuildKeyboardInteractive(user, "", server, ct));
                 break;
             case SshAuthMethod.Password:
                 methods.Add(new PasswordAuthenticationMethod(user, password));
-                methods.Add(BuildKeyboardInteractive(user, password, ct));
+                methods.Add(BuildKeyboardInteractive(user, password, server, ct));
                 break;
             case SshAuthMethod.PublicKey:
                 methods.Add(new PrivateKeyAuthenticationMethod(
@@ -1485,7 +1491,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 methods.Add(new PrivateKeyAuthenticationMethod(user, keys));
                 break;
             case SshAuthMethod.KeyboardInteractive:
-                methods.Add(BuildKeyboardInteractive(user, password, ct));
+                methods.Add(BuildKeyboardInteractive(user, password, server, ct));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(method));
@@ -1542,8 +1548,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     {
         ct.ThrowIfCancellationRequested();
         if (_password.Length != 0) return _password;
-        var challenge = new KeyboardInteractiveChallenge(
-            $"{Info.Username}@{Info.Host}:{Info.Port}", "", [new("SSH password / 비밀번호", false)]);
+        var challenge = new KeyboardInteractiveChallenge("", "", [new("SSH password / 비밀번호", false)])
+        {
+            Server = $"{Info.Username}@{Info.Host}:{Info.Port}",
+        };
         var answers = Info.KeyboardInteractivePromptAsync?.Invoke(challenge, ct).GetAwaiter().GetResult();
         ct.ThrowIfCancellationRequested();
         if (answers is not [{ Length: > 0 }]) throw new KeyboardInteractiveAuthenticationCancelledException(ct);
@@ -1586,6 +1594,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     private KeyboardInteractiveAuthenticationMethod BuildKeyboardInteractive(
         string user,
         string password,
+        string server,
         CancellationToken ct)
     {
         var kbi = new KeyboardInteractiveAuthenticationMethod(user);
@@ -1616,7 +1625,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 e.Language ?? "",
                 unanswered.Select(prompt => new KeyboardInteractivePrompt(
                     prompt.Request,
-                    prompt.IsEchoed)).ToArray());
+                    prompt.IsEchoed)).ToArray()) { Server = server };
             var answers = Info.KeyboardInteractivePromptAsync(challenge, ct)
                 .GetAwaiter()
                 .GetResult();
