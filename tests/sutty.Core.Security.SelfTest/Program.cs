@@ -1850,8 +1850,12 @@ static async Task AssertKeyboardInteractiveCancellationAsync()
         Port = 22,
         Username = "keyboard-interactive-user",
         AuthMethod = SshAuthMethod.KeyboardInteractive,
-        KeyboardInteractivePromptAsync = (_, _) =>
-            Task.FromResult<IReadOnlyList<string>?>(null),
+    };
+    var askedBy = "";
+    info.KeyboardInteractivePromptAsync = (challenge, _) =>
+    {
+        askedBy = challenge.Server;
+        return Task.FromResult<IReadOnlyList<string>?>(null);
     };
     var session = new SshNetSession(info);
     var sessionType = typeof(SshNetSession);
@@ -1869,7 +1873,7 @@ static async Task AssertKeyboardInteractiveCancellationAsync()
 
     using var method = (KeyboardInteractiveAuthenticationMethod)buildMethod!.Invoke(
         session,
-        new object?[] { info.Username, "", CancellationToken.None })!;
+        new object?[] { info.Username, "", "admin@jump.example:2222", CancellationToken.None })!;
     var promptHandlerField = typeof(KeyboardInteractiveAuthenticationMethod).GetField(
         "AuthenticationPrompt",
         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -1894,6 +1898,7 @@ static async Task AssertKeyboardInteractiveCancellationAsync()
     }
     Assert(promptCancellation is not null,
         "dismissed keyboard-interactive prompt raises a cancellation");
+    Assert(askedBy == "admin@jump.example:2222", "a keyboard-interactive prompt names the server that asks");
 
     var wrappedCancellation = new InvalidOperationException(
         "synthetic SSH.NET wrapper",

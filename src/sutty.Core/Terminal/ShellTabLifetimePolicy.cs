@@ -17,8 +17,8 @@ public sealed class ShellTabLifetimePolicy
     {
         lock (_gate)
         {
-            // A shell that exits closes its terminal while the connection is still up. When the
-            // connection is lost, the session reports that first. Local and Telnet tabs have no session.
+            // A shell that exits closes its terminal while the session is still connected. A lost
+            // connection changes the session first. Local and Telnet tabs have no session.
             if (state == TerminalState.Closed && _terminalState == TerminalState.Open)
                 _shellExited = _sessionState is SessionState.Idle or SessionState.Connected;
             _terminalState = state;

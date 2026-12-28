@@ -750,12 +750,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     private void TerminalStream_Closed(object? sender, EventArgs e)
     {
-        if (sender is not ShellStream stream) return;
-        // A server that ends the whole connection closes the shell with it. Report the lost
-        // connection first, so that it is not taken for a logout.
-        if (_primary is { IsConnected: false } lost)
-            ReportPrimaryTransportFailure(lost, new SshConnectionException("The server ended the SSH connection."));
-        RetireTerminalStream(stream, TerminalState.Closed, error: null, closeStream: false);
+        // Only after the server closed the shell's channel, as at a logout. SSH.NET does not raise this
+        // for a connection that is lost: ErrorOccurred or the transport watch reports that one.
+        if (sender is ShellStream stream)
+            RetireTerminalStream(stream, TerminalState.Closed, error: null, closeStream: false);
     }
 
     private void CloseTerminalCore()
