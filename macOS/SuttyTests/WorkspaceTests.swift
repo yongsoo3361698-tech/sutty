@@ -341,6 +341,7 @@ struct PanelTests {
         model.closePage()
         model.open(.home)
         for _ in 0..<100 where !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(50)) }
+        print("PANEL form first=\(type(of: window.firstResponder!)) active=\(NSApp.isActive) key=\(NSApp.keyWindow === window) focus=\(model.home.focus) tabs=\(model.workspace.sessions.count)")
         #expect(window.firstResponder is NSTextView)
         let typed = try #require(await model.openLocal(.bash))
         for _ in 0..<100 where window.firstResponder !== typed.view { try await Task.sleep(for: .milliseconds(50)) }
