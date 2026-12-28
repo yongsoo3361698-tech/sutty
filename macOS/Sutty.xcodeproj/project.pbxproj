@@ -279,7 +279,7 @@
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/.dependencies/arm64/include";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/.dependencies/arm64/lib";
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				ARCHS = arm64;
+				ARCHS = x86_64;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
@@ -305,7 +305,7 @@
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/.dependencies/arm64/include";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/.dependencies/arm64/lib";
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				ARCHS = arm64;
+				ARCHS = x86_64;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
