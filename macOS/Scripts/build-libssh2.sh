@@ -28,7 +28,7 @@ echo "$openssl_sha256  $work/openssl.tar.gz" | shasum -a 256 -c -
 tar -xzf "$work/openssl.tar.gz" -C "$work"
 (
   cd "$work/openssl-$openssl_version"
-  ./Configure darwin64-arm64-cc --prefix="$prefix" --libdir=lib --openssldir=/etc/ssl \
+  ./Configure darwin64-x86_64-cc --prefix="$prefix" --libdir=lib --openssldir=/etc/ssl \
     no-shared no-module no-tests no-apps no-docs no-legacy no-quic > /dev/null
   make -s -j "$jobs" build_sw > /dev/null
   make -s install_dev > /dev/null
@@ -39,7 +39,7 @@ git -C "$work/libssh2" fetch -q --depth 1 https://github.com/libssh2/libssh2 "$l
 git -C "$work/libssh2" checkout -q FETCH_HEAD
 [ "$(git -C "$work/libssh2" rev-parse HEAD)" = "$libssh2_commit" ]
 cmake -S "$work/libssh2" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+  -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
   -DCMAKE_C_FLAGS="-I$prefix/include" -DCRYPTO_BACKEND=OpenSSL -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON \
   -DOPENSSL_INCLUDE_DIR="$prefix/include" -DOPENSSL_CRYPTO_LIBRARY="$prefix/lib/libcrypto.a" \
   -DOPENSSL_SSL_LIBRARY="$prefix/lib/libssl.a" -DCMAKE_IGNORE_PREFIX_PATH="/usr/local;/opt/homebrew" \
