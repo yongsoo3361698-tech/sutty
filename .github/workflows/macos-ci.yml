@@ -1,8 +1,8 @@
-name: macOS CI
+name: macOS check (temporary)
 
 on:
-  workflow_dispatch:
-  workflow_call:
+  push:
+    branches: ['ci/**']
 
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
       # One at a time: these tests time real processes and count this process's open files, and
       # together they starve each other on the runner's three cores.
       - name: Test policies, real shells and real servers
-        if: github.event_name == 'workflow_dispatch'
+        if: true
         run: |
           python3 -m venv "$RUNNER_TEMP/servers"
           "$RUNNER_TEMP/servers/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
@@ -63,7 +63,7 @@ jobs:
         run: Scripts/focus-probe.sh build/Build/Products/Debug/Sutty.app
 
       - name: Test the real window, keyboard and clipboard
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
+        if: "!cancelled()"
         run: |
           export TEST_RUNNER_SUTTY_TEST_SSH="$(Scripts/test-server.sh)"
           set -o pipefail
@@ -72,7 +72,7 @@ jobs:
             -resultBundlePath build/ui.xcresult | grep -vE '^\s*$|^\s+t ='
 
       - name: Build and check the release app
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
+        if: "!cancelled()"
         run: |
           set -o pipefail
           xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
@@ -84,11 +84,11 @@ jobs:
           Scripts/measure.sh build/Build/Products/Release/Sutty.app
 
       - name: Check the SFTP part of the SSH library
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
+        if: "!cancelled()"
         run: Scripts/ssh-probe.sh
 
       - name: Collect pictures
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always()
         run: |
           mkdir -p build/pictures
           for result in unit ui; do
@@ -97,7 +97,7 @@ jobs:
           cp Sutty.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved build/pictures/ || true
 
       - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always()
         with:
           name: macos-native-arm64-results
           path: macOS/build/pictures
@@ -106,7 +106,7 @@ jobs:
       # Signed ad hoc for testers. Only a notarized build may reach a release,
       # except macos-v0.7.1, which is published as an unsigned test prerelease.
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: true
         with:
           name: sutty-macos-arm64-dev
           path: macOS/build/*.zip
