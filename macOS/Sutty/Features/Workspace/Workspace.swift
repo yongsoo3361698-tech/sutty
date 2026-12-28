@@ -21,6 +21,8 @@ final class Workspace: ObservableObject {
 
     /// The terminal that gets the keyboard once it is in the window.
     private weak var awaited: TerminalSurface?
+    /// Counts what was decided about the keyboard, so that only the last decision is carried out.
+    private var keyboardTurn = 0
     private var closing: [UUID: Task<Void, Never>] = [:]
 
     var activeSession: TerminalSession? { layout.active.selected.flatMap { sessions[$0] } }
@@ -43,7 +45,8 @@ final class Workspace: ObservableObject {
             if let session { self?.select(session.id) }
         }
         session.view.onEnterWindow = { [weak self, weak session] in
-            if let self, let session, awaited === session.view { focusActive() }
+            // Only the terminal that was asked for, and only while it is still the one in use.
+            if let self, let session, awaited === session.view, activeSession === session { focusActive() }
         }
         change {
             sessions[session.id] = session
@@ -109,7 +112,7 @@ final class Workspace: ObservableObject {
     /// - Parameter byItself: The user did nothing: a tab ended. The next terminal then takes the keyboard only from
     ///   another terminal. Taken from a field, the rest of what is typed there would run in a shell.
     private func change(byItself: Bool = false, _ body: () -> Void) {
-        awaited = nil
+        cancelFocus()
         let previous = activeSession?.view
         let keyboard = previous?.window?.firstResponder
         previous?.commitComposition()
@@ -127,17 +130,27 @@ final class Workspace: ObservableObject {
 
     /// For a page that covers the terminals. What was being composed is finished in the terminal first.
     func releaseKeyboard() {
+        cancelFocus()
         guard let view = activeSession?.view else { return }
         view.commitComposition()
         if let window = view.window, window.firstResponder === view { window.makeFirstResponder(nil) }
     }
 
+    /// The keyboard goes elsewhere: to a page, a field, a question. A terminal that was asked to take it and has not
+    /// done so yet, because it is not in the window or its turn has not come, no longer takes it.
+    func cancelFocus() {
+        keyboardTurn += 1
+        awaited = nil
+    }
+
     func focusActive() {
+        cancelFocus()
+        // The terminal in use now is meant, not the one in use when the turn comes.
+        let turn = keyboardTurn, wanted = activeSession?.view
         // The view may be placed in the window only after this change is drawn. macOS 26 sometimes draws it after this call.
         DispatchQueue.main.async { [weak self] in
-            guard let self, canFocus(), let view = activeSession?.view else { return }
-            awaited = view.window == nil ? view : nil
-            view.window?.makeFirstResponder(view)
+            guard let self, turn == keyboardTurn, let wanted, wanted === activeSession?.view, canFocus() else { return }
+            if let window = wanted.window { window.makeFirstResponder(wanted) } else { awaited = wanted }
         }
     }
 }

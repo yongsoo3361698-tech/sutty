@@ -140,6 +140,8 @@ final class AppModel: ObservableObject {
         guard self.page != page else { return }
         // The syllable that is being composed goes to the terminal before a field of the page takes the keyboard.
         workspace.activeSession?.view.commitComposition()
+        // The user turns to the page. A terminal that is placed late must not take the keyboard from its fields.
+        workspace.cancelFocus()
         leavePage()
         self.page = page
         // A page and the tools of a session use the same place.
@@ -183,7 +185,7 @@ final class AppModel: ObservableObject {
         guard let session = session ?? workspace.activeSession else { return }
         showSession()
         session.section = session.isRemote ? section : nil
-        if section == nil { workspace.focusActive() }
+        if section == nil { workspace.focusActive() } else { workspace.cancelFocus() }
         panelChanged()
     }
 

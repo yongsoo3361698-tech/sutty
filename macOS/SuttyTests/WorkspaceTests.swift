@@ -224,6 +224,59 @@ import Testing
         window.close()
     }
 
+    /// The keyboard went elsewhere before the late terminal was placed. It stays where it went.
+    @MainActor @Test func aTerminalPlacedLateLeavesTheKeyboardWhereItWent() async throws {
+        let workspace = Workspace()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        content.addSubview(field)
+        var allows = true
+        workspace.canFocus = { allows }
+        let pause = Duration.milliseconds(200)
+
+        // A page that covers the terminals took the keyboard away meanwhile.
+        let covered = workspace.add(.local)
+        try await Task.sleep(for: pause)
+        workspace.releaseKeyboard()
+        content.addSubview(covered.view)
+        try await Task.sleep(for: pause)
+        #expect(!(window.firstResponder === covered.view))
+
+        // The user types in a field when the terminal is placed. It does not wait for the field to be left, either.
+        let refused = workspace.add(.local)
+        try await Task.sleep(for: pause)
+        #expect(window.makeFirstResponder(field))
+        allows = false
+        content.addSubview(refused.view)
+        try await Task.sleep(for: pause)
+        allows = true
+        refused.view.removeFromSuperview()
+        content.addSubview(refused.view)
+        try await Task.sleep(for: pause)
+        #expect(!(window.firstResponder === refused.view))
+
+        // The user turned to a page between the placing and the terminal's turn.
+        let turned = workspace.add(.local)
+        try await Task.sleep(for: pause)
+        content.addSubview(turned.view)
+        workspace.cancelFocus()
+        try await Task.sleep(for: pause)
+        #expect(!(window.firstResponder === turned.view))
+
+        // The user chose another tab between the placing and the terminal's turn.
+        let late = workspace.add(.local)
+        try await Task.sleep(for: pause)
+        content.addSubview(late.view)
+        workspace.select(covered.id)
+        try await eventually("the chosen tab has the keyboard") { window.firstResponder === covered.view }
+        try await Task.sleep(for: pause)
+        #expect(window.firstResponder === covered.view)
+        await workspace.closeAll()
+        window.close()
+    }
+
     /// A question takes the keyboard from the terminal. After the last answer the terminal has it again without a click.
     @MainActor @Test func theTerminalTypesAgainAfterAQuestion() async throws {
         let workspace = Workspace()
