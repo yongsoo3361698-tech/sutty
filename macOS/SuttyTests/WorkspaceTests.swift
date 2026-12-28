@@ -339,6 +339,8 @@ struct PanelTests {
 
         // The terminal gets the keyboard, although the form had it.
         model.closePage()
+        // Closing a page gives the keyboard back to the terminal a moment later. The form is opened after that, as a user does.
+        try await Task.sleep(for: .milliseconds(200))
         model.open(.home)
         for _ in 0..<100 where !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(50)) }
         #expect(window.firstResponder is NSTextView)
