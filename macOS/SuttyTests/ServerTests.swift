@@ -19,11 +19,12 @@ struct ScriptedServers {
     private let input = Pipe()
     private let exited = DispatchSemaphore(value: 0)
 
-    init() throws {
+    /// - Parameter files: A folder that the SSH server offers over SFTP, as a server that names no modes.
+    init(files: URL? = nil) throws {
         let output = Pipe()
         process.terminationHandler = { [exited] _ in exited.signal() }
         process.executableURL = URL(fileURLWithPath: Self.python ?? "/usr/bin/python3")
-        process.arguments = [URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/servers.py").path]
+        process.arguments = [URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/servers.py").path] + (files.map { [$0.path] } ?? [])
         process.standardInput = input
         process.standardOutput = output
         try process.run()

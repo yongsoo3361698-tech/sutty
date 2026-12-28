@@ -48,6 +48,8 @@ struct SFTPError: LocalizedError, Equatable, Sendable {
 struct RemoteAttributes: Equatable, Sendable {
     var size: UInt64 = 0
     var permissions: UInt32 = 0
+    /// False when the server named no mode. That is not the mode 0000, which lets nobody in.
+    var hasPermissions = false
     var modified: Date?
     var user: UInt32?
     var group: UInt32?
@@ -60,7 +62,7 @@ struct RemoteAttributes: Equatable, Sendable {
     fileprivate init(_ raw: LIBSSH2_SFTP_ATTRIBUTES) {
         let flags = Int32(truncatingIfNeeded: raw.flags)
         if flags & LIBSSH2_SFTP_ATTR_SIZE != 0 { size = raw.filesize }
-        if flags & LIBSSH2_SFTP_ATTR_PERMISSIONS != 0 { permissions = UInt32(raw.permissions) }
+        if flags & LIBSSH2_SFTP_ATTR_PERMISSIONS != 0 { (permissions, hasPermissions) = (UInt32(raw.permissions), true) }
         if flags & LIBSSH2_SFTP_ATTR_ACMODTIME != 0 { modified = Date(timeIntervalSince1970: TimeInterval(raw.mtime)) }
         if flags & LIBSSH2_SFTP_ATTR_UIDGID != 0 { (user, group) = (UInt32(raw.uid), UInt32(raw.gid)) }
     }

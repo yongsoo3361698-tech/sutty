@@ -457,6 +457,35 @@ struct TransferTests {
         await connection.close()
     }
 
+    /// The server refuses every change of a mode and names none. That is not a file that nobody else can read.
+    @Test(.enabled(if: ScriptedServers.python != nil, "NOT TESTED: SUTTY_TEST_PYTHON names no Python with asyncssh"))
+    func nothingIsWrittenToAFileWhoseModeNobodyKnows() async throws {
+        let folder = server.folder.appendingPathComponent("no modes")
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let servers = try ScriptedServers(files: folder)
+        defer { servers.stop() }
+        let login = SSHLogin(endpoint: Endpoint(host: "127.0.0.1", port: try #require(servers.ports.ssh))!, user: "password", method: .password("synthetic 비밀"))
+        let connection = try await connect(SSHTarget(login: login), Answers().make())
+        connection.watch { _ in }
+        let engine = TransferEngine(connection: connection, scope: UUID().uuidString)
+        try write(Data("old".utf8), folder.path + "/kept")
+        // Not even a file that is private on this Mac: the server does not say what it made of it.
+        for (name, mode) in [("open", 0o644), ("private", 0o600), ("kept", 0o600)] {
+            try write(Data("new \(name)".utf8), local.path + "/" + name)
+            try files.setAttributes([.posixPermissions: mode], ofItemAtPath: local.path + "/" + name)
+            let options = TransferOptions(policy: .overwrite, resumes: name != "open", retries: 0)
+            await #expect(throws: TransferError.self) { try await engine.upload(local.path + "/" + name, to: "/" + name, options: options, report: { _ in }) }
+        }
+        #expect(try files.contentsOfDirectory(atPath: folder.path) == ["kept"])
+        #expect(try String(contentsOfFile: folder.path + "/kept", encoding: .utf8) == "old")
+        // A file from there gets what a new file of this Mac gets.
+        _ = try await engine.download("/kept", to: local.path + "/from there", options: TransferOptions(retries: 0), report: { _ in })
+        #expect(files.createFile(atPath: local.path + "/made here", contents: nil))
+        #expect(try files.attributesOfItem(atPath: local.path + "/from there")[.posixPermissions] as? Int
+                == files.attributesOfItem(atPath: local.path + "/made here")[.posixPermissions] as? Int)
+        await connection.close()
+    }
+
     @Test(arguments: [TransferDirection.upload, .download])
     func aFileIsPrivateWhileItArrives(_ direction: TransferDirection) async throws {
         let engine = try await engine(), (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)

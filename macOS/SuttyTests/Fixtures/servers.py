@@ -2,12 +2,14 @@
 
 Prints one JSON line with the ports, then serves until its input ends. It covers what the
 macOS OpenSSH server cannot do without administrator rights: passwords, codes, and faults.
+With a folder as its argument the SSH server also offers that folder's files, without any modes.
 Without asyncssh there is no SSH server, and the tests that need one are skipped.
 """
 
 import asyncio
 import base64
 import json
+import os
 import sys
 
 try:
@@ -51,6 +53,33 @@ class Accounts(asyncssh.SSHServer if asyncssh else object):
 
     def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
         return dest_host == HOST
+
+
+class NoModes(asyncssh.SFTPServer if asyncssh else object):
+    """The files of the folder named on the command line. It refuses every change of a mode and names none."""
+
+    def __init__(self, channel):
+        super().__init__(channel, chroot=sys.argv[1].encode())
+
+    @staticmethod
+    def bare(found):
+        return asyncssh.SFTPAttrs(size=found.st_size, uid=found.st_uid, gid=found.st_gid,
+                                  atime=int(found.st_atime), mtime=int(found.st_mtime))
+
+    def stat(self, path):
+        return self.bare(os.stat(self.map_path(path)))
+
+    def lstat(self, path):
+        return self.bare(os.lstat(self.map_path(path)))
+
+    def fstat(self, file_obj):
+        return self.bare(os.fstat(file_obj.fileno()))
+
+    def setstat(self, path, attrs):
+        raise asyncssh.SFTPPermissionDenied("No modes here")
+
+    def fsetstat(self, file_obj, attrs):
+        raise asyncssh.SFTPPermissionDenied("No modes here")
 
 
 async def shell(process):
@@ -184,7 +213,8 @@ async def main():
     if asyncssh:
         key = asyncssh.generate_private_key("ssh-ed25519")
         ssh = await asyncssh.create_server(
-            Accounts, HOST, 0, server_host_keys=[key], process_factory=shell, line_editor=False, login_timeout=60)
+            Accounts, HOST, 0, server_host_keys=[key], process_factory=shell, line_editor=False, login_timeout=60,
+            sftp_factory=NoModes if len(sys.argv) > 1 else None)
         ports = {"ssh": ssh.sockets[0].getsockname()[1], "fingerprint": key.get_fingerprint()}
     plain = await asyncio.start_server(telnet, HOST, 0)
     mute = await asyncio.start_server(silent, HOST, 0)

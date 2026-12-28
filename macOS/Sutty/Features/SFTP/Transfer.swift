@@ -388,9 +388,11 @@ struct TransferEngine: Sendable {
 
     /// Nobody else may read a file while it arrives. Without that nothing is written to it.
     private static func makePrivate(_ partial: String, _ sftp: SFTPSession) throws {
-        // A server may refuse this and still show a file that only its owner can read, or no modes at all.
+        // A server may refuse this and still show a file that only its owner can read. One that names no mode shows nothing:
+        // that is not the mode 0000, and the file may be open to everybody.
         do { try sftp.setPermissions(0o600, of: partial) } catch let error as SFTPError where error.code != .lost {}
-        guard try sftp.attributes(partial).permissions & 0o077 == 0 else {
+        let attributes = try sftp.attributes(partial)
+        guard attributes.hasPermissions, attributes.permissions & 0o077 == 0 else {
             throw TransferError(.other, "서버가 임시 파일을 비공개로 만들지 못해 업로드를 중단했습니다: \(partial)",
                                 "The server could not make the temporary file private, so nothing was uploaded: \(partial)")
         }
@@ -435,7 +437,7 @@ struct TransferEngine: Sendable {
         try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         var replaces = false
         // What a new file gets, or what the file has that will be replaced. Some servers send no mode.
-        var mode = (attributes.permissions & 0o777 == 0 ? 0o666 : mode_t(attributes.permissions & 0o777) | 0o600) & ~Self.mask
+        var mode = (attributes.hasPermissions ? mode_t(attributes.permissions & 0o777) | 0o600 : 0o666) & ~Self.mask
         if let existing = try? files.attributesOfItem(atPath: destination.path) {
             guard existing[.type] as? FileAttributeType != .typeDirectory else {
                 throw TransferError(.conflict, "같은 이름의 폴더가 있습니다: \(destination.path)", "A folder already exists: \(destination.path)")
@@ -646,8 +648,8 @@ struct TransferEngine: Sendable {
 
     /// A new folder of this Mac, for the same people as on the server.
     private static func makeFolder(_ folder: URL, _ attributes: RemoteAttributes) throws {
-        let mode = attributes.permissions & 0o777
-        if LocalFiles.isFolder(folder.path) || mkdir(newPath(folder), mode == 0 ? 0o777 : mode_t(mode) | 0o700) == 0 { return }
+        let mode = attributes.hasPermissions ? mode_t(attributes.permissions & 0o777) | 0o700 : 0o777
+        if LocalFiles.isFolder(folder.path) || mkdir(newPath(folder), mode) == 0 { return }
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 
