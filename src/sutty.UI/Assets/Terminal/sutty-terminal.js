@@ -667,6 +667,13 @@
       }
     }
 
+    // The break key of Cisco IOS. xterm has no sequence for it, and Ctrl+6 selects a tab.
+    if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.code === 'Digit6') {
+      event.preventDefault();
+      sendKey('\x1e');
+      return false;
+    }
+
     const key = event.key.toLowerCase();
     if (event.ctrlKey && !event.altKey && key === 'f' &&
         (event.shiftKey || terminal.buffer.active.type !== 'alternate')) {
