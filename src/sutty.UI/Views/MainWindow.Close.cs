@@ -91,6 +91,7 @@ public sealed partial class MainWindow
         var workspaces = _sessionWorkspaces.Values.ToArray();
         if (!await ConfirmWorkspacesCloseAsync(workspaces, closingWindow: true)) return;
         _windowClosing = true;
+        _windowLifetime.Cancel();
         // Each request is settled once, including one that is still opening its tab.
         var runs = _launchRuns.Values.ToHashSet();
         if (_openingRun is { } opening) runs.Add(opening);
@@ -125,7 +126,10 @@ public sealed partial class MainWindow
         // first await. Start transport disconnect as well so a pending bind/tunnel operation
         // cannot prevent SSH/SFTP cleanup. Observe both even if the outer close times out.
         var detach = workspace.DetachAsync(userInitiated);
-        var disconnect = _sessions.CloseAsync(workspace.SessionView.Session);
+        var session = workspace.SessionView.Session;
+        // Disconnecting waits for a connection attempt to end, so end it first.
+        if (_connecting.TryGetValue(session, out var attempt)) attempt.Cancel();
+        var disconnect = _sessions.CloseAsync(session);
         return Task.WhenAll(ObserveCloseOperationAsync(detach), ObserveCloseOperationAsync(disconnect));
     }
 
