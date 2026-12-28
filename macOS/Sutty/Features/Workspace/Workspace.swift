@@ -149,8 +149,29 @@ final class Workspace: ObservableObject {
             awaited = nil
             return
         }
-        guard let window = view.window else { return }
+        FocusLog.write("giveKeyboard late=\(isLate) placed=\(view.window != nil)")
+        guard let window = view.window else {
+            // As before the fix: the only call finds no window, and nothing comes after it.
+            if !FocusLog.fixes { awaited = nil }
+            return
+        }
         awaited = nil
         window.makeFirstResponder(view)
+    }
+}
+
+enum FocusLog {
+    static let fixes = ProcessInfo.processInfo.environment["SUTTY_FOCUS_FIX"] != "0"
+    static let start = Date()
+    static func name(_ object: AnyObject?) -> String { object.map { String(describing: type(of: $0)) } ?? "nil" }
+    static func write(_ line: String) {
+        guard let folder = ProcessInfo.processInfo.environment["SUTTY_DATA"] else { return }
+        let path = folder + "/focus.log"
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        file.seekToEndOfFile()
+        let time = String(format: "%.3f ", Date().timeIntervalSince(start))
+        file.write(Data((time + line + "\n").utf8))
+        file.closeFile()
     }
 }
