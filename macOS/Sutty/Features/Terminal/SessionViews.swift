@@ -153,6 +153,10 @@ private struct SessionRow<Action: View>: View {
             }
             .help(explanation).frame(maxWidth: .infinity, alignment: .leading)
             action
+            if session.isRecording {
+                Image(systemName: "record.circle").font(.system(size: 13)).foregroundStyle(palette[.statusRed]).named(T("이 탭 기록 중", "Recording this tab"))
+                    .accessibilityIdentifier("recording")
+            }
             if width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label) }
             Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[state.tone.role]).lineLimit(1).fixedSize()
             if copies { CopyScreenButton(session: session) }
