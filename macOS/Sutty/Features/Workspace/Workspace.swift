@@ -162,6 +162,9 @@ final class Workspace: ObservableObject {
     /// The terminal that is to get the keyboard. It may not be in the window yet.
     private weak var awaited: TerminalSurface?
 
+    /// The keyboard goes to a field instead, even if a terminal that was to get it comes into the window first.
+    func cancelFocus() { awaited = nil }
+
     func focusActive() {
         awaited = activeSession?.view
         // The view may be placed in the window only after this change is drawn. macOS 26 sometimes draws it later still.

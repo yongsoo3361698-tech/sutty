@@ -146,7 +146,10 @@ final class AppModel: ObservableObject {
         self.page = page
         // A page and the tools of a session use the same place.
         workspace.closeSections()
-        if page == .home { home.moveFocus(to: home.host.isEmpty ? .host : home.focus) }
+        if page == .home {
+            workspace.cancelFocus()
+            home.moveFocus(to: home.host.isEmpty ? .host : home.focus)
+        }
         if page == .hosts { hosts.reload() }
         if page == .multi { multi.clearSelection() }
         if hidesTabs { workspace.releaseKeyboard() }
@@ -155,7 +158,9 @@ final class AppModel: ObservableObject {
 
     func openHostsAndSearch() {
         toggle(.hosts)
-        if page == .hosts { hosts.searchCount += 1 }
+        guard page == .hosts else { return }
+        workspace.cancelFocus()
+        hosts.searchCount += 1
     }
 
     func openSettings(_ section: SettingsSection) {
