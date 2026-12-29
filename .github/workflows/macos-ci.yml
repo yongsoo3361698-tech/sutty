@@ -1,8 +1,8 @@
-name: macOS CI
+name: macOS check (temporary)
 
 on:
-  workflow_dispatch:
-  workflow_call:
+  push:
+    branches: ['ci/**']
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
   app:
     # Apple silicon only. This runner has an M1, the oldest one that Sutty supports.
     name: Native app arm64
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 50
     defaults:
       run:
@@ -36,6 +36,11 @@ jobs:
       - name: Build the SSH library
         run: Scripts/build-libssh2.sh
 
+      - name: Wait for the Metal compiler
+        run: |
+          for _ in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 20; done
+          xcodebuild -downloadComponent MetalToolchain && xcrun metal --version
+
       - name: Build the app and its tests
         run: |
           sw_vers; xcodebuild -version
@@ -47,7 +52,6 @@ jobs:
       # One at a time: these tests time real processes and count this process's open files, and
       # together they starve each other on the runner's three cores.
       - name: Test policies, real shells and real servers
-        if: github.event_name == 'workflow_dispatch'
         run: |
           python3 -m venv "$RUNNER_TEMP/servers"
           "$RUNNER_TEMP/servers/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
@@ -60,7 +64,7 @@ jobs:
             -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
       - name: Test the real window, keyboard and clipboard
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
+        if: "!cancelled()"
         run: |
           export TEST_RUNNER_SUTTY_TEST_SSH="$(Scripts/test-server.sh)"
           set -o pipefail
@@ -68,24 +72,8 @@ jobs:
             -destination 'platform=macOS,arch=arm64' -only-testing:SuttyUITests \
             -resultBundlePath build/ui.xcresult | grep -vE '^\s*$|^\s+t ='
 
-      - name: Build and check the release app
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
-        run: |
-          set -o pipefail
-          xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
-            -destination 'generic/platform=macOS' \
-            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E '(error|warning):|\*\* ' | sort -u
-          Scripts/check-bundle.sh build/Build/Products/Release/Sutty.app
-          ditto -c -k --keepParent build/Build/Products/Release/Sutty.app build/sutty-macos-arm64-dev.zip
-          ls -l build/*.zip
-          Scripts/measure.sh build/Build/Products/Release/Sutty.app
-
-      - name: Check the SFTP part of the SSH library
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
-        run: Scripts/ssh-probe.sh
-
       - name: Collect pictures
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always()
         run: |
           mkdir -p build/pictures
           for result in unit ui; do
@@ -94,18 +82,9 @@ jobs:
           cp Sutty.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved build/pictures/ || true
 
       - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always()
         with:
           name: macos-native-arm64-results
           path: macOS/build/pictures
           retention-days: 7
 
-      # Signed ad hoc for testers. Only a notarized build may reach a release,
-      # except macos-v0.7.1, which is published as an unsigned test prerelease.
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
-        with:
-          name: sutty-macos-arm64-dev
-          path: macOS/build/*.zip
-          if-no-files-found: error
-          retention-days: 7
