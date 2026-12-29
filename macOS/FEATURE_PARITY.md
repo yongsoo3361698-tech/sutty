@@ -1,5 +1,7 @@
 # Windows v0.7.1 기능 비교
 
+> 제품 기획의 단일 기준: [docs/PRODUCT_SPEC.md](../docs/PRODUCT_SPEC.md). 이 표는 Windows v0.7.1 포팅 및 실제 구현·검증 차이의 기록이며 별도 제품 기획이 아니다. Apple Silicon arm64만 지원한다.
+
 기준은 v0.7.1 태그(`536d9f3`)의 소스, 자체 테스트, 문서입니다. 화면 구성, 문구, 설정 이름, 기본값, 제한값은 그 소스를 보고 옮겼습니다.
 
 | 상태 | 뜻 |
@@ -19,7 +21,7 @@
 | 왼쪽 레일, 탭 줄, 정보 줄, 가운데 터미널, 오른쪽 패널(좁은 창에서는 아래) | Drawn |
 | 홈, 호스트, 전송, 명령, AI, Multi Command, 설정 화면 | Drawn |
 | 세션의 터미널·파일·명령·터널 | Drawn. macOS Specific: 세션 오른쪽 위의 전환 버튼과 "Files에서 경로 열기…"는 없다(#259). ⌥⌘8, ⌥⌘9, 명령 화면과 이동 메뉴의 포트 포워딩으로 연다. SSH 탭의 정보 줄은 로컬 탭과 같은 한 줄이며, SSH 연결 정보와 작업 기록은 그 줄을 오른쪽 클릭해 연다(#271) |
-| 앱·터미널 테마 66종, 앱 테마에 맞추기, 대비 보정 | Implemented. 256색과 TrueColor는 보정하지 않는다 |
+| 앱·터미널 테마 96종, 앱 테마에 맞추기, 대비 보정 | Implemented. 256색과 TrueColor는 보정하지 않는다 |
 | 한국어·영어를 앱 안에서 전환 | Drawn. Windows와 같은 문구다 |
 | 확인창 | Drawn. 창 안에서 테마에 맞춰 표시한다. 입력칸과 체크박스가 모두 나오는지는 자동 테스트가 통과했다 |
 | 창 크기, 패널 너비 저장 | Not Tested |
@@ -34,7 +36,7 @@
 | 로컬 PowerShell, CMD | macOS Specific. 계정의 로그인 셸과 bash |
 | 탭 최대 16개, 분할 최대 4열 × 2행, 이동, 접기, 합치기 | Implemented. 탭을 마우스로 끄는 동작은 Not Tested |
 | ANSI 16·256·TrueColor, 대체 화면, 크기 변경 전달 | Implemented |
-| Vim, nano, less, top, tmux, htop | Implemented. 로컬 셸, SSH, Telnet에서 열고 나와서 셸로 돌아온다. tmux와 htop은 설치된 경우에만 검사한다 |
+| Vim, nano, less, top, tmux, htop | Implemented. 열고 나와서 셸로 돌아온다. tmux와 htop은 설치된 경우에만 검사한다 |
 | 한글 출력, 붙여넣기 | Implemented |
 | 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
 | 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |

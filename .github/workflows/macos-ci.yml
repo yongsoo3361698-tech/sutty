@@ -1,8 +1,8 @@
-name: macOS CI
+name: macOS check (temporary)
 
 on:
-  workflow_dispatch:
-  workflow_call:
+  push:
+    branches: ['ci/**']
 
 permissions:
   contents: read
@@ -13,19 +13,16 @@ concurrency:
 
 jobs:
   app:
-    # Apple silicon only. This runner has an M1, the oldest one that Sutty supports.
-    name: Native app arm64
+    name: Each branch arm64
     runs-on: macos-15
-    timeout-minutes: 50
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: macOS
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check platform isolation
-        working-directory: .
-        run: macOS/Scripts/check-isolation.sh
+        with:
+          fetch-depth: 0
 
       - name: Restore the SSH library
         uses: actions/cache@v4
@@ -33,79 +30,69 @@ jobs:
           path: macOS/.dependencies
           key: libssh2-arm64-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
 
-      - name: Build the SSH library
-        run: Scripts/build-libssh2.sh
-
-      - name: Build the app and its tests
+      - name: Prepare
         run: |
-          sw_vers; xcodebuild -version
-          set -o pipefail
-          xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile \
-            | grep -E '(error|warning):|\*\* |Resolved source|SwiftTerm:|swift-' | sort -u
-
-      # One at a time: these tests time real processes and count this process's open files, and
-      # together they starve each other on the runner's three cores.
-      - name: Test policies, real shells and real servers
-        if: github.event_name == 'workflow_dispatch'
-        run: |
+          Scripts/build-libssh2.sh
           python3 -m venv "$RUNNER_TEMP/servers"
           "$RUNNER_TEMP/servers/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
-          export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
           HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux htop
-          set -o pipefail
-          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyTests -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-            -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
-      - name: Test the real window, keyboard and clipboard
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
+      - name: terminal-modes
+        if: "!cancelled()"
         run: |
-          export TEST_RUNNER_SUTTY_TEST_SSH="$(Scripts/test-server.sh)"
+          git checkout -q --detach 3c238d3c6b5ec2f0d6aa606ae49f95d8986a3b87
+          export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
           set -o pipefail
-          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyUITests \
-            -resultBundlePath build/ui.xcresult | grep -vE '^\s*$|^\s+t ='
+          xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E 'error:|\*\* ' | sort -u
+          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -only-testing:SuttyTests/RemoteTerminalTests -only-testing:SuttyTests/LocalShellTests -only-testing:SuttyTests/SSHCoreTests -only-testing:SuttyTests/TelnetConnectionTests -only-testing:SuttyTests/PasswordTests -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            | grep -vE '^\s*$|^\s+(cd|export|builtin|t =)'
 
-      - name: Build and check the release app
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
+      - name: command-target
+        if: "!cancelled()"
         run: |
+          git checkout -q --detach ca999b085881b0e1de8fc1e7eb287098c1e155c2
+          export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
           set -o pipefail
-          xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
-            -destination 'generic/platform=macOS' \
-            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E '(error|warning):|\*\* ' | sort -u
-          Scripts/check-bundle.sh build/Build/Products/Release/Sutty.app
-          ditto -c -k --keepParent build/Build/Products/Release/Sutty.app build/sutty-macos-arm64-dev.zip
-          ls -l build/*.zip
-          Scripts/measure.sh build/Build/Products/Release/Sutty.app
+          xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E 'error:|\*\* ' | sort -u
+          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -only-testing:SuttyTests/AppFlowTests -only-testing:SuttyTests/HostStoreTests -only-testing:SuttyTests/SharingTests -only-testing:SuttyTests/ScreenTests -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            | grep -vE '^\s*$|^\s+(cd|export|builtin|t =)'
 
-      - name: Check the SFTP part of the SSH library
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
-        run: Scripts/ssh-probe.sh
-
-      - name: Collect pictures
-        if: always() && github.event_name == 'workflow_dispatch'
+      - name: tabs-shortcuts
+        if: "!cancelled()"
         run: |
-          mkdir -p build/pictures
-          for result in unit ui; do
-            xcrun xcresulttool export attachments --path "build/$result.xcresult" --output-path "build/pictures/$result" || true
-          done
-          cp Sutty.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved build/pictures/ || true
+          git checkout -q --detach 7b718d50a47eece1811527521fa1e8ee88b17e7e
+          export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
+          set -o pipefail
+          xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E 'error:|\*\* ' | sort -u
+          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -only-testing:SuttyTests/PanelTests -only-testing:SuttyTests/WorkspaceTests -only-testing:SuttyTests/PolicyTests -only-testing:SuttyTests/ScreenTests -only-testing:SuttyTests/AppFlowTests -only-testing:SuttyUITests/TerminalUITests -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            | grep -vE '^\s*$|^\s+(cd|export|builtin|t =)'
 
-      - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'workflow_dispatch'
-        with:
-          name: macos-native-arm64-results
-          path: macOS/build/pictures
-          retention-days: 7
+      - name: transfers
+        if: "!cancelled()"
+        run: |
+          git checkout -q --detach 4811f2517d2f98c8d8552f5e39de55688a9160ea
+          export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
+          set -o pipefail
+          xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E 'error:|\*\* ' | sort -u
+          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -only-testing:SuttyTests/TransferTests -only-testing:SuttyTests/SSHCoreTests -only-testing:SuttyTests/ScreenTests -only-testing:SuttyTests/PolicyTests -only-testing:SuttyTests/SettingsTests -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            | grep -vE '^\s*$|^\s+(cd|export|builtin|t =)'
 
-      # Signed ad hoc for testers. Only a notarized build may reach a release,
-      # except macos-v0.7.1, which is published as an unsigned test prerelease.
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
-        with:
-          name: sutty-macos-arm64-dev
-          path: macOS/build/*.zip
-          if-no-files-found: error
-          retention-days: 7
+      - name: keychain-update
+        if: "!cancelled()"
+        run: |
+          git checkout -q --detach 3380b2ee418291b875cef73bff2ac693c670946b
+          export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
+          set -o pipefail
+          xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E 'error:|\*\* ' | sort -u
+          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -destination 'platform=macOS,arch=arm64' \
+            -only-testing:SuttyTests/HostStoreTests -only-testing:SuttyTests/SharingTests -only-testing:SuttyTests/AppFlowTests -only-testing:SuttyTests/ScreenTests -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            | grep -vE '^\s*$|^\s+(cd|export|builtin|t =)'

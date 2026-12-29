@@ -13,15 +13,12 @@ final class TelnetConnection: TerminalBackend, @unchecked Sendable {
     private var isClosing = false
     private var outgoing: [UInt8] = []
     private var telnet: TelnetProtocol
-    private let keepAlive: Int
 
-    /// - Parameter keepAlive: Seconds between signs of life while nothing is sent. Zero asks for none.
     init(
-        _ endpoint: Endpoint, size: TerminalSize, keepAlive: Int = 30,
+        _ endpoint: Endpoint, size: TerminalSize,
         onOutput: @escaping (ArraySlice<UInt8>) -> Void, onEvent: @escaping (SSHShell.Event) -> Void
     ) {
         telnet = TelnetProtocol(size: size)
-        self.keepAlive = keepAlive
         self.onOutput = onOutput
         self.onEvent = onEvent
         finished.enter()
@@ -73,7 +70,6 @@ final class TelnetConnection: TerminalBackend, @unchecked Sendable {
             return
         }
         defer { Darwin.close(socket) }
-        NetworkSocket.keepAlive(socket, every: keepAlive)
         send(.opened)
 
         var buffer = [UInt8](repeating: 0, count: 32 * 1024)
