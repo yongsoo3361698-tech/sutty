@@ -178,7 +178,8 @@ final class Workspace: ObservableObject {
         }
         guard let window = view.window else {
             // A field that has the keyboard now is left for the terminal. One that has it later was chosen since.
-            if let window = sessions.values.lazy.compactMap({ $0.view.window }).first, window.firstResponder is NSTextView {
+            print("LATE terminal")
+            if ProcessInfo.processInfo.environment["SUTTY_FOCUS_FIX"] != "0", let window = sessions.values.lazy.compactMap({ $0.view.window }).first, window.firstResponder is NSTextView {
                 window.makeFirstResponder(nil)
             }
             return

@@ -141,7 +141,11 @@ struct TextBox: NSViewRepresentable {
         if coordinator.focusRequest != focusRequest {
             coordinator.focusRequest = focusRequest
             box.awaitsKeyboard = true
-            Task { @MainActor in box.takeKeyboard() }
+            Task { @MainActor in
+                print("LATE box \(label) placed=\(box.window != nil)")
+                box.takeKeyboard()
+                if ProcessInfo.processInfo.environment["SUTTY_FOCUS_FIX"] == "0" { box.awaitsKeyboard = false }
+            }
         }
     }
 
